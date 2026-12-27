@@ -226,6 +226,7 @@ Adds decoding support for various audio formats.
 - [+] macOS x64 platform support
 - [+] latest foobar2000 SDK used (2026-12-03)
 - [*] Windows: foobar2000 v2.0 or newer is required
+- [*] Fixed opening of .mtn and .pt36 files
 
 All features from upstream included:
 

@@ -77,6 +77,11 @@ const std::vector<std::string>& SupportedExts()
 				Add("OKTA");
 			else if(id == "IT")
 				Add("MPTM");
+			else if(id == "MOD")
+			{
+				Add("MTN");
+				Add("PT36");
+			}
 		}
 		if(res.empty())
 			return res;

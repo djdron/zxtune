@@ -220,9 +220,22 @@ Adds decoding support for various audio formats.
     - SZX
     - Z80
 
+# Options:
+
+Preferences / Advanced / Decoding / ZXTune:
+- Default track duration, stop after silence, fade in/out
+- Sample interpolation for digital music (MOD, S3M, XM, IT etc.)
+- AY/YM: clock rate, chip type, channels layout, interpolation
+- SID: filter emulation, interpolation
+- SAA1099: clock rate, interpolation
+
+Changes are applied when playback starts. Parameters stored in the track itself (e.g. chip clock rate in YM/VTX) have priority over options.
+Use "Reload info from file(s)" for already added tracks after changing default duration.
+
 # Changelog:
 
 ## 0.0.11
+- [+] Playback options in Preferences / Advanced / Decoding / ZXTune
 - [+] macOS x64 platform support
 - [+] latest foobar2000 SDK used (2026-12-03)
 - [*] Windows: foobar2000 v2.0 or newer is required

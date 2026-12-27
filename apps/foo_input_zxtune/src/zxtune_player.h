@@ -1,6 +1,8 @@
 #ifndef __ZXTUNE_PLAYER_H__
 #define __ZXTUNE_PLAYER_H__
 
+#include "foo_options.h"
+
 #include <tools/cycle_buffer.h>
 #include <make_ptr.h>
 #include <parameters/container.h>
@@ -119,7 +121,8 @@ public:
 	static Ptr Create(const Module::Holder& holder)
 	{
 		const Parameters::Container::Ptr params = Parameters::Container::Create();
-		//copy initial properties
+		GetPlaybackOptions(*params);
+		//copy initial properties, they have priority over options
 		holder.GetModuleProperties()->Process(*params);
 		const BufferRender::Ptr buffer = MakePtr<BufferRender>();
 		const Module::Renderer::Ptr renderer = Module::CreatePipelinedRenderer(holder, params);
@@ -133,7 +136,7 @@ private:
 
 static const auto& GetService()
 {
-	static const auto service = ZXTune::Service::Create(Parameters::Container::Create());
+	static const auto service = ZXTune::Service::Create(CreateOptionsAccessor());
 	return *service;
 }
 

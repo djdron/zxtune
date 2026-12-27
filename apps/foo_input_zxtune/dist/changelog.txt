@@ -7,6 +7,7 @@ Annotation:
 
 --- Rev5112 from 02.10.2026
 
+[+] Playback options in Preferences / Advanced / Decoding / ZXTune
 [+] macOS x64 platform support
 [+] latest foobar2000 SDK used (2026-12-03)
 [*] Windows: foobar2000 v2.0 or newer is required

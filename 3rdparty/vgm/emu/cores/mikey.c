@@ -82,7 +82,7 @@ const DEV_DECL sndDev_Mikey =
 };
 
 
-#if defined( _MSC_VER )
+#if defined( _MSC_VER ) && !defined( _M_ARM64EC )
 
 #if _MSC_VER >= 1400
 #include <intrin.h>

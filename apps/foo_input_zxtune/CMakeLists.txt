@@ -22,6 +22,9 @@ include_directories("${FOOBAR_SDK_ROOT}")
 include_directories("${FOOBAR_SDK_ROOT}/foobar2000")
 endif()
 
+#configuration of foobar2000 SDK libraries to link release build with, use "Release-Static" for unmodified SDK 2026-09-16+ on Windows
+set(FOOBAR_SDK_CONFIG "Release" CACHE STRING "foobar2000 SDK libraries release configuration")
+
 if(WIN32)
 if("${WTL_ROOT}" STREQUAL "")
 message(FATAL_ERROR "Unable to find WTL. Please set WTL_ROOT to the root directory containing WTL. Get it here: http://wtl.sourceforge.net/")
@@ -120,7 +123,10 @@ set(LIBS asap gme he ht hvl lazyusf2 lhasa mgba ogg openmpt opus sidplayfp sness
 
 if(WIN32)
 
-if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+if(CMAKE_GENERATOR_PLATFORM STREQUAL "ARM64EC")
+set(ARCH "ARM64EC/")
+set(ARCH2 "-ARM64EC")
+elseif(CMAKE_SIZEOF_VOID_P EQUAL 8)
 set(ARCH "x64/")
 set(ARCH2 "-x64")
 else()
@@ -129,12 +135,12 @@ set(ARCH2 "-Win32")
 endif()
 
 set(FOOBAR_SDK_LIBRARIES
-	optimized "${FOOBAR_SDK_ROOT}/foobar2000/SDK/${ARCH}Release/foobar2000_SDK.lib"
-	optimized "${FOOBAR_SDK_ROOT}/foobar2000/foobar2000_component_client/${ARCH}Release/foobar2000_component_client.lib"
-	optimized "${FOOBAR_SDK_ROOT}/foobar2000/helpers/${ARCH}Release/foobar2000_sdk_helpers.lib"
+	optimized "${FOOBAR_SDK_ROOT}/foobar2000/SDK/${ARCH}${FOOBAR_SDK_CONFIG}/foobar2000_SDK.lib"
+	optimized "${FOOBAR_SDK_ROOT}/foobar2000/foobar2000_component_client/${ARCH}${FOOBAR_SDK_CONFIG}/foobar2000_component_client.lib"
+	optimized "${FOOBAR_SDK_ROOT}/foobar2000/helpers/${ARCH}${FOOBAR_SDK_CONFIG}/foobar2000_sdk_helpers.lib"
 	optimized "${FOOBAR_SDK_ROOT}/foobar2000/shared/shared${ARCH2}.lib"
-	optimized "${FOOBAR_SDK_ROOT}/pfc/${ARCH}Release/pfc.lib"
-	optimized "${FOOBAR_SDK_ROOT}/libPPUI/${ARCH}Release/libPPUI.lib"
+	optimized "${FOOBAR_SDK_ROOT}/pfc/${ARCH}${FOOBAR_SDK_CONFIG}/pfc.lib"
+	optimized "${FOOBAR_SDK_ROOT}/libPPUI/${ARCH}${FOOBAR_SDK_CONFIG}/libPPUI.lib"
 	debug "${FOOBAR_SDK_ROOT}/foobar2000/SDK/${ARCH}Debug/foobar2000_SDK.lib"
 	debug "${FOOBAR_SDK_ROOT}/foobar2000/foobar2000_component_client/${ARCH}Debug/foobar2000_component_client.lib"
 	debug "${FOOBAR_SDK_ROOT}/foobar2000/helpers/${ARCH}Debug/foobar2000_sdk_helpers.lib"
@@ -148,17 +154,25 @@ file(GLOB RES_WIN32 "src/win32/*.rc")
 
 elseif(APPLE)
 
+#library is renamed in SDK 2026-09-16+
+file(STRINGS "${FOOBAR_SDK_ROOT}/pfc/pfc.xcodeproj/project.pbxproj" PFC_MAC_TARGET REGEX "libpfc-Mac\\.a")
+if(PFC_MAC_TARGET)
+set(PFC_LIB "pfc-Mac")
+else()
+set(PFC_LIB "pfc")
+endif()
+
 set(FOOBAR_SDK_LIBRARIES
-	optimized "${FOOBAR_SDK_ROOT}/foobar2000/SDK/build/Release/libfoobar2000_SDK.a"
-	optimized "${FOOBAR_SDK_ROOT}/foobar2000/foobar2000_component_client/build/Release/libfoobar2000_component_client.a"
-	optimized "${FOOBAR_SDK_ROOT}/foobar2000/helpers/build/Release/libfoobar2000_SDK_helpers.a"
-	optimized "${FOOBAR_SDK_ROOT}/foobar2000/shared/build/Release/libshared.a"
-	optimized "${FOOBAR_SDK_ROOT}/pfc/build/Release/libpfc-Mac.a"
+	optimized "${FOOBAR_SDK_ROOT}/foobar2000/SDK/build/${FOOBAR_SDK_CONFIG}/libfoobar2000_SDK.a"
+	optimized "${FOOBAR_SDK_ROOT}/foobar2000/foobar2000_component_client/build/${FOOBAR_SDK_CONFIG}/libfoobar2000_component_client.a"
+	optimized "${FOOBAR_SDK_ROOT}/foobar2000/helpers/build/${FOOBAR_SDK_CONFIG}/libfoobar2000_SDK_helpers.a"
+	optimized "${FOOBAR_SDK_ROOT}/foobar2000/shared/build/${FOOBAR_SDK_CONFIG}/libshared.a"
+	optimized "${FOOBAR_SDK_ROOT}/pfc/build/${FOOBAR_SDK_CONFIG}/lib${PFC_LIB}.a"
 	debug "${FOOBAR_SDK_ROOT}/foobar2000/SDK/build/Debug/libfoobar2000_SDK.a"
 	debug "${FOOBAR_SDK_ROOT}/foobar2000/foobar2000_component_client/build/Debug/libfoobar2000_component_client.a"
 	debug "${FOOBAR_SDK_ROOT}/foobar2000/helpers/build/Debug/libfoobar2000_SDK_helpers.a"
 	debug "${FOOBAR_SDK_ROOT}/foobar2000/shared/build/Debug/libshared.a"
-	debug "${FOOBAR_SDK_ROOT}/pfc/build/Debug/libpfc-Mac.a"
+	debug "${FOOBAR_SDK_ROOT}/pfc/build/Debug/lib${PFC_LIB}.a"
 )
 
 file(GLOB SRCS_MAC "src/mac/*.h" "src/mac/*.mm")
@@ -168,6 +182,10 @@ endif(WIN32)
 
 add_library(foo_input_zxtune MODULE ${SRCS_CXX} ${SRCS_H} ${SRCS_WIN32} ${RES_WIN32} ${SRCS_MAC} ${RES_MAC})
 target_link_libraries(foo_input_zxtune ${LIBS} ${FOOBAR_SDK_LIBRARIES})
+
+if(CMAKE_GENERATOR_PLATFORM STREQUAL "ARM64EC")
+target_compile_options(foo_input_zxtune PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/win32/arm64ec_compat.h")
+endif()
 
 if(APPLE)
 set(CMAKE_OSX_DEPLOYMENT_TARGET 11.0)

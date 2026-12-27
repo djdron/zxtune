@@ -174,7 +174,9 @@
 #else
 //#define MPT_ENABLE_CHARSET_LOCALE
 #endif
+#if !defined(_M_ARM64EC)
 #define MPT_ENABLE_ARCH_INTRINSICS
+#endif
 #if defined(MPT_BUILD_HACK_ARCHIVE_SUPPORT)
 //#define NO_ARCHIVE_SUPPORT
 #else

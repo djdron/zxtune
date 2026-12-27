@@ -82,6 +82,19 @@ const std::vector<std::string>& SupportedExts()
 				Add("MTN");
 				Add("PT36");
 			}
+			else if(id == "MED")
+			{
+				Add("MMD0");
+				Add("MMD1");
+				Add("MMD2");
+				Add("MMD3");
+			}
+			else if(id == "DBM")
+				Add("DIGI");
+			else if(id == "FC")
+				Add("SMOD");
+			else if(id == "SFX")
+				Add("MMS");
 			//files with shared data stored in *lib near them
 			else if(id == "PSF" || id == "PSF2" || id == "USF" || id == "GSF" || id == "2SF" || id == "NCSF" || id == "SSF" || id == "DSF")
 				Add("MINI" + id);

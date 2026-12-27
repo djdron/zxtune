@@ -195,7 +195,7 @@ namespace Module::Xmp
 
   private:
     const Context::Ptr Ctx;
-    xmp_frame_info State;
+    xmp_frame_info State = {};  // requested before the first frame is rendered
     Time::Microseconds TotalDuration;
     Parameters::TrackingHelper<Parameters::Accessor> Params;
     const uint_t SoundFreq;

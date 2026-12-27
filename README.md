@@ -242,6 +242,7 @@ Use "Reload info from file(s)" for already added tracks after changing default d
 - [*] Fixed opening of .mtn and .pt36 files
 - [*] Fixed opening of .minipsf, .minipsf2, .miniusf, .minigsf, .mini2sf, .minincsf, .minissf and .minidsf files
 - [*] Fixed loading of additional files (.psflib, .gsflib, .2sflib etc.)
+- [*] Fixed crash on some NCSF tracks
 
 All features from upstream included:
 

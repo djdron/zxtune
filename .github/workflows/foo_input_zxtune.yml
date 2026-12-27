@@ -1,0 +1,239 @@
+name: foo_input_zxtune
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  SDK_VERSION: '2026-12-03'
+  SDK_SHA256: 76c028ca824ef3ffd8f1339ea98c9cceebfce7f47aa5416ae0cdee7277e26150
+  WTL_VERSION: '10.0.10320'
+  WTL_SHA256: 28670adb25c05772a4b5d7c598c98b1567587b377d689a792845b026768f4d3a
+
+jobs:
+  # zxtune sources use GNU string literal operator templates, so clang is the only option, MSVC is for SDK libraries
+  windows:
+    name: Windows ${{ matrix.name }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x86, platform: Win32 }
+          - { name: x64, platform: x64 }
+          - { name: arm64ec, platform: ARM64EC }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: downloads
+          key: foobar2000-sdk-${{ env.SDK_VERSION }}-wtl-${{ env.WTL_VERSION }}
+          enableCrossOsArchive: true
+
+      - name: Get foobar2000 SDK and WTL
+        run: |
+          mkdir -p downloads
+          [ -f downloads/sdk.7z ] || curl -fsSL --retry 3 -o downloads/sdk.7z "https://www.foobar2000.org/downloads/SDK-$SDK_VERSION.7z"
+          [ -f downloads/wtl.zip ] || curl -fsSL --retry 3 -o downloads/wtl.zip "https://www.nuget.org/api/v2/package/wtl/$WTL_VERSION"
+          echo "$SDK_SHA256 *downloads/sdk.7z" | sha256sum -c -
+          echo "$WTL_SHA256 *downloads/wtl.zip" | sha256sum -c -
+          7z x -y -osdk downloads/sdk.7z > /dev/null
+          7z x -y -owtl downloads/wtl.zip > /dev/null
+          ls sdk/foobar2000/SDK/foobar2000.h wtl/lib/native/include/atlapp.h
+
+      - uses: microsoft/setup-msbuild@v3
+
+      # /GL objects are not compatible with lld-link used by ClangCL toolset
+      - name: Build foobar2000 SDK
+        shell: pwsh
+        run: |
+          $props = "$env:GITHUB_WORKSPACE\wtl.props"
+          @"
+          <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+            <ItemDefinitionGroup>
+              <ClCompile>
+                <AdditionalIncludeDirectories>$env:GITHUB_WORKSPACE\wtl\lib\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+              </ClCompile>
+            </ItemDefinitionGroup>
+          </Project>
+          "@ | Set-Content $props
+          $projects = 'pfc\pfc', 'libPPUI\libPPUI', 'foobar2000\SDK\foobar2000_SDK', 'foobar2000\helpers\foobar2000_sdk_helpers', 'foobar2000\foobar2000_component_client\foobar2000_component_client'
+          foreach ($p in $projects) {
+            msbuild "sdk\$p.vcxproj" /m /nologo /v:minimal /p:Configuration=Release-Static /p:Platform=${{ matrix.platform }} /p:PlatformToolset=v145 /p:WholeProgramOptimization=false "/p:ForceImportBeforeCppTargets=$props" 2>&1 | Tee-Object -Append sdk.log
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+
+      - name: Build plugin
+        run: |
+          set -o pipefail
+          {
+            cmake -S apps/foo_input_zxtune -B build -A ${{ matrix.platform }} -T ClangCL \
+              -DFOOBAR_SDK_ROOT="$(cygpath -m "$PWD/sdk")" -DFOOBAR_SDK_CONFIG=Release-Static \
+              -DWTL_ROOT="$(cygpath -m "$PWD/wtl/lib/native")" &&
+            cmake --build build --config Release --parallel
+          } 2>&1 | tee plugin.log
+
+      - name: Check plugin
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1).FullName
+          $info = & $dumpbin /nologo /headers /exports /dependents /loadconfig build\Release\foo_input_zxtune.dll
+          $summary = $info | Select-String 'machine \(|foobar2000_get_interface|\.dll|CHPE|Hybrid'
+          $summary
+          "::notice title=${{ matrix.name }}::$(($summary | ForEach-Object { $_.Line.Trim() }) -join '%0A')"
+          if (!($info | Select-String 'machine \(${{ matrix.name == 'x86' && 'x86' || 'x64' }}\)')) { throw 'Wrong architecture' }
+          # arm64ec image looks like x64 one, but has additional hybrid metadata
+          $hybrid = [bool]($info | Select-String 'CHPE|Hybrid' | Select-String -NotMatch ' 0+ ')
+          if ($hybrid -ne ('${{ matrix.name }}' -eq 'arm64ec')) { throw "Unexpected hybrid metadata state: $hybrid" }
+          if (!($info | Select-String 'foobar2000_get_interface')) { throw 'Plugin entry point is not exported' }
+
+      - name: Report errors
+        if: failure()
+        run: bash .github/scripts/annotate.sh sdk.log plugin.log
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: foo_input_zxtune-windows-${{ matrix.name }}
+          path: build/Release/foo_input_zxtune.dll
+          if-no-files-found: error
+
+  # arm64 runners are often unavailable, so cross-compile on intel ones
+  macos:
+    name: macOS ${{ matrix.name }}
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: arm64, arch: arm64 }
+          - { name: x64, arch: x86_64 }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: downloads
+          key: foobar2000-sdk-${{ env.SDK_VERSION }}-macos
+
+      - name: Get foobar2000 SDK
+        run: |
+          mkdir -p downloads
+          [ -f downloads/sdk.7z ] || curl -fsSL --retry 3 -o downloads/sdk.7z "https://www.foobar2000.org/downloads/SDK-$SDK_VERSION.7z"
+          echo "$SDK_SHA256  downloads/sdk.7z" | shasum -a 256 -c -
+          7z x -y -osdk downloads/sdk.7z > /dev/null
+
+      - name: Build foobar2000 SDK
+        run: |
+          set -o pipefail
+          for p in pfc/pfc foobar2000/SDK/foobar2000_SDK foobar2000/helpers/foobar2000_SDK_helpers foobar2000/shared/shared foobar2000/foobar2000_component_client/foobar2000_component_client; do
+            xcodebuild -quiet -project sdk/$p.xcodeproj -alltargets -configuration Release \
+              ARCHS=${{ matrix.arch }} ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a sdk.log
+          done
+          ls sdk/pfc/build/Release sdk/foobar2000/*/build/Release
+
+      # Takes a while, so show current progress instead of the whole log
+      - name: Build plugin
+        timeout-minutes: 75
+        run: |
+          cmake -S apps/foo_input_zxtune -B build -G Xcode \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DFOOBAR_SDK_ROOT="$PWD/sdk"
+          (while sleep 30; do echo "$(date +%T) $(grep -cE '^(CompileC|ProcessPCH)' plugin.log) files, last: $(grep -E '^[A-Z][A-Za-z]+ ' plugin.log | tail -1 | cut -c1-200)"; done) &
+          progress=$!
+          result=0
+          xcodebuild -project build/foo_input_zxtune.xcodeproj -target foo_input_zxtune -configuration Release -parallelizeTargets \
+            ONLY_ACTIVE_ARCH=NO GCC_WARN_INHIBIT_ALL_WARNINGS=YES \
+            GCC_GENERATE_DEBUGGING_SYMBOLS=NO COMPILER_INDEX_STORE_ENABLE=NO > plugin.log 2>&1 < /dev/null || result=$?
+          kill $progress
+          tail -3 plugin.log
+          exit $result
+
+      - name: Pack plugin
+        run: |
+          ls build/Release/foo_input_zxtune.component/Contents/Resources/*.nib
+          # keep permissions
+          ditto -c -k --keepParent build/Release/foo_input_zxtune.component foo_input_zxtune-macos-${{ matrix.name }}.zip
+
+      - name: Report errors
+        if: failure()
+        run: bash .github/scripts/annotate.sh sdk.log plugin.log
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: foo_input_zxtune-macos-${{ matrix.name }}
+          path: foo_input_zxtune-macos-${{ matrix.name }}.zip
+          if-no-files-found: error
+
+  macos-universal:
+    name: macOS universal
+    needs: macos
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: foo_input_zxtune-macos-*
+          merge-multiple: true
+
+      - name: Merge architectures
+        run: |
+          for arch in arm64 x64; do ditto -x -k foo_input_zxtune-macos-$arch.zip $arch; done
+          bin=foo_input_zxtune.component/Contents/MacOS/foo_input_zxtune
+          ditto arm64/foo_input_zxtune.component foo_input_zxtune.component
+          lipo -create arm64/$bin x64/$bin -output $bin
+          codesign --force --sign - foo_input_zxtune.component
+          codesign --verify --strict foo_input_zxtune.component
+          lipo $bin -verify_arch arm64 x86_64
+          for arch in arm64 x86_64; do nm -arch $arch -gU $bin | grep foobar2000_get_interface; done
+          echo "::notice title=macOS::$(lipo -archs $bin), $(otool -l $bin | grep -E 'minos' | sort | uniq -c | tr '\n' ' '), $(find foo_input_zxtune.component -type f | tr '\n' ' ')"
+          ditto -c -k --keepParent foo_input_zxtune.component foo_input_zxtune-macos-universal.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: foo_input_zxtune-macos-universal
+          path: foo_input_zxtune-macos-universal.zip
+          if-no-files-found: error
+
+  package:
+    name: fb2k-component
+    needs: [windows, macos-universal]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: in
+
+      # https://wiki.hydrogenaudio.org/index.php?title=Foobar2000:Development:Overview
+      - name: Pack component
+        run: |
+          mkdir -p out/x64 out/arm64ec out/mac
+          cp in/foo_input_zxtune-windows-x86/*.dll out
+          cp in/foo_input_zxtune-windows-x64/*.dll out/x64
+          cp in/foo_input_zxtune-windows-arm64ec/*.dll out/arm64ec
+          unzip -q in/foo_input_zxtune-macos-universal/*.zip -d out/mac
+          cd out
+          zip -9 -r ../foo_input_zxtune.fb2k-component .
+          echo "::notice title=package::$(unzip -Z1 ../foo_input_zxtune.fb2k-component | tr '\n' ' ')"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: foo_input_zxtune.fb2k-component
+          archive: false
+          if-no-files-found: error

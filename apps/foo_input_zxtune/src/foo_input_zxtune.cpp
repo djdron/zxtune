@@ -42,7 +42,7 @@ const std::vector<PlayerPlugin::Ptr>& PlayerPlugins();
 // As for 1.1, the version numbers are used by the component update finder to find updates; for that to work, you must have ONLY ONE declaration per DLL. If there are multiple declarations, the component is assumed to be outdated and a version number of "0" is assumed, to overwrite the component with whatever is currently on the site assuming that it comes with proper version numbers.
 DECLARE_COMPONENT_VERSION("ZXTune Decoders", "0.0.10",
 "ZXTune (C) 2008 - 2026 by Vitamin/CAIG.\n"
-"based on r5100 + develop mar 26 2026\n"
+"based on r5112\n"
 "foobar2000 plugin by djdron (C) 2013 - 2026.\n"
 "https://github.com/djdron/zxtune/tree/cmake\n\n"
 
@@ -160,8 +160,8 @@ void input_zxtune::open(service_ptr_t<file> p_filehint, const char * p_path,t_in
 	m_file = p_filehint;//p_filehint may be null, hence next line
 	input_open_file_helper(m_file,p_path,p_reason,p_abort);//if m_file is null, opens file with appropriate privileges for our operation (read/write for writing tags, read-only otherwise).
 	t_size size = (t_size)m_file->get_size(p_abort);
-	auto data = std::make_unique<Binary::Dump>(size);
-	m_file->read(&data->front(), size, p_abort);
+	Binary::Dump data(size);
+	m_file->read(data.data(), size, p_abort);
 	input_file = Binary::CreateContainer(std::move(data));
 	if(!input_file)
 		throw exception_io_unsupported_format();
@@ -182,8 +182,8 @@ public:
 		service_ptr_t<file> file;
 		input_open_file_helper(file, file_path.c_str(), input_open_info_read, m_abort);
 		t_size size = (t_size)file->get_size(m_abort);
-		auto data = std::make_unique<Binary::Dump>(size);
-		file->read(&data->front(), size, m_abort);
+		Binary::Dump data(size);
+		file->read(data.data(), size, m_abort);
 		auto input_file = Binary::CreateContainer(std::move(data));
 		if(!input_file)
 			throw exception_io_unsupported_format();
@@ -268,7 +268,7 @@ std::string input_zxtune::SubName(t_uint32 p_subsong)
 
 void input_zxtune::get_info(t_uint32 p_subsong, file_info & p_info,abort_callback & p_abort)
 {
-	Module::Information::Ptr mi;
+	Module::Information mi;
 	Parameters::Accessor::Ptr props;
 	std::string subname;
 	if(!input_modules.empty())
@@ -280,8 +280,6 @@ void input_zxtune::get_info(t_uint32 p_subsong, file_info & p_info,abort_callbac
 			--idx;
 		mi = input_modules[idx].module->GetModuleInformation();
 		props = input_modules[idx].module->GetModuleProperties();
-		if(!mi)
-			throw exception_io_unsupported_format();
 		subname = input_modules[idx].subname;
 		if(!subname.empty())
 			p_info.meta_set(ZXTUNE_SUBNAME, subname.c_str());
@@ -296,12 +294,10 @@ void input_zxtune::get_info(t_uint32 p_subsong, file_info & p_info,abort_callbac
 			throw exception_io_unsupported_format();
 
 		mi = m->GetModuleInformation();
-		if(!mi)
-			throw exception_io_unsupported_format();
 		props = m->GetModuleProperties();
 	}
 
-	double len = mi->Duration().CastTo<Time::Microsecond>().Get()/1e6;
+	double len = mi.Duration.CastTo<Time::Microsecond>().Get()/1e6;
 	p_info.set_length(len);
 	Parameters::IntType size;
 	if(Parameters::FindValue(*props, Module::ATTR_SIZE, size))
@@ -352,9 +348,6 @@ void input_zxtune::decode_initialize(t_uint32 p_subsong, unsigned p_flags, abort
 		}
 	}
 
-	Module::Information::Ptr mi = input_module->GetModuleInformation();
-	if(!mi)
-		throw exception_io_unsupported_format(); 
 	input_player = ZXTune::PlayerWrapper::Create(*input_module);
 	if(!input_player)
 		throw exception_io_unsupported_format();

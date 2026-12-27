@@ -57,6 +57,7 @@ set(SRCS_C_CXX
 	"gme/Z80_Cpu.cpp"
 	"gme/Opl_Apu.cpp"
 	"gme/fmopl.cpp"
+	"gme/ymdeltat.cpp"
 	"gme/Ay_Apu.cpp"
 
 	"gme/Resampler.cpp"

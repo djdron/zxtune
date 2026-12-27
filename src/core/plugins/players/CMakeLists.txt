@@ -1,11 +1,10 @@
 project(libcore_plugins_players)
 
-file(GLOB SRCS_CXX "*.cpp" "asap/*.cpp" "ay/*.cpp" "dac/*.cpp" "gme/*.cpp" "mpt/*.cpp" "multi/*.cpp" "saa/*.cpp" "sid/*.cpp" "tfm/*.cpp" "vgm/*.cpp" "vgmstream/*.cpp" "xmp/*.cpp" "xsf/*.cpp")
-file(GLOB SRCS_H "*.h" "asap/*.h" "ay/*.h" "dac/*.h" "gme/*.h" "mpt/*.h" "multi/*.h" "saa/*.h" "sid/*.h" "tfm/*.h" "vgm/*.h" "vgmstream/*.h" "xmp/*.h" "xsf/*.h")
+file(GLOB SRCS_CXX "*.cpp" "ay/*.cpp" "dac/*.cpp" "external/*.cpp" "multi/*.cpp" "saa/*.cpp" "tfm/*.cpp" "xsf/*.cpp")
+file(GLOB SRCS_H "*.h" "multi/*.h")
 
-add_definitions(-DBUILDING_STATIC -DHAVE_STDINT_H)
-
-include_directories("../../../../3rdparty/sidplayfp/src")
+#streamed music formats are not used
+list(FILTER SRCS_CXX EXCLUDE REGEX "/external/(flac_supp|mp3_supp|ogg_supp|vgmstream_base|wav_supp)\\.cpp$")
 
 add_library(core_plugins_players ${SRCS_CXX} ${SRCS_H})
 set_property(TARGET core_plugins_players PROPERTY FOLDER "core")

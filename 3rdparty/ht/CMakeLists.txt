@@ -1,6 +1,6 @@
 project(libht)
 
-add_definitions(-DEMU_COMPILE -DEMU_LITTLE_ENDIAN -DLSB_FIRST -DC68K_NO_JUMP_TABLE -DNO_DYNAREC)
+add_definitions(-DEMU_COMPILE -DEMU_LITTLE_ENDIAN -DLSB_FIRST -DC68K_NO_JUMP_TABLE -DNO_DYNAREC -DHAVE_STDINT_H)
 
 set(SRCS_C "Core/arm.c" "Core/dcsound.c" "Core/satsound.c" "Core/sega.c" "Core/yam.c" "Core/c68k/c68k.c" "Core/c68k/c68kexec.c")
 

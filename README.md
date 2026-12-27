@@ -4,7 +4,7 @@ Official page is https://zxtune.bitbucket.io
 
 Based on ZXTune Player (C) 2008 - 2026 by Vitamin/CAIG, https://github.com/vitamin-caig/zxtune
 
-r5100 + develop mar 26 2026
+r5112
 
 foobar2000 plugin by djdron (C) 2013 - 2026.
 

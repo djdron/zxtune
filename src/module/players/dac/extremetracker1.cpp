@@ -8,15 +8,17 @@
  *
  **/
 
-#include "module/players/dac/extremetracker1.h"
+#include "formats/chiptune/digital/extremetracker1.h"
 
 #include "devices/dac/sample_factories.h"
-#include "formats/chiptune/digital/extremetracker1.h"
 #include "module/players/dac/dac_properties_helper.h"
 #include "module/players/dac/dac_simple.h"
 #include "module/players/properties_meta.h"
 #include "module/players/simple_orderlist.h"
 #include "module/players/tracking.h"
+
+#include "binary/container.h"
+#include "parameters/container.h"
 
 #include "make_ptr.h"
 
@@ -52,7 +54,6 @@ namespace Module::ExtremeTracker1
     explicit DataBuilder(DAC::PropertiesHelper& props)
       : Properties(props)
       , Meta(props)
-      , Patterns(PatternsBuilder::Create<CHANNELS_COUNT>())
       , Data(MakeRWPtr<ModuleData>(CHANNELS_COUNT))
     {}
 
@@ -163,10 +164,10 @@ namespace Module::ExtremeTracker1
       std::fill(Gliss.begin(), Gliss.end(), GlissData());
     }
 
-    void SynthesizeData(const TrackModelState& state, DAC::TrackBuilder& track) override
+    void SynthesizeData(const TrackState& state, DAC::TrackBuilder& track) override
     {
       SynthesizeChannelsData(track);
-      if (0 == state.Quirk())
+      if (0 == state.Quirk)
       {
         GetNewLineState(state, track);
       }
@@ -186,22 +187,16 @@ namespace Module::ExtremeTracker1
       }
     }
 
-    void GetNewLineState(const TrackModelState& state, DAC::TrackBuilder& track)
+    void GetNewLineState(const TrackState& state, DAC::TrackBuilder& track)
     {
-      if (const auto* const line = state.LineObject())
+      if (const auto* const line = Data->GetLine(state))
       {
-        for (uint_t chan = 0; chan != CHANNELS_COUNT; ++chan)
-        {
-          if (const auto* const src = line->GetChannel(chan))
-          {
-            DAC::ChannelDataBuilder builder = track.GetChannel(chan);
-            GetNewChannelState(*src, Gliss[chan], builder);
-          }
-        }
+        line->ForEachChannel(
+            [&](auto chan, const auto& src) { GetNewChannelState(src, Gliss[chan], track.GetChannel(chan)); });
       }
     }
 
-    static void GetNewChannelState(const Cell& src, GlissData& gliss, DAC::ChannelDataBuilder& builder)
+    static void GetNewChannelState(const Cell& src, GlissData& gliss, DAC::ChannelDataBuilder builder)
     {
       if (src.HasData())
       {
@@ -231,12 +226,12 @@ namespace Module::ExtremeTracker1
         const uint_t level = *volume;
         builder.SetLevelInPercents(100 * level / 16);
       }
-      for (CommandsIterator it = src.GetCommands(); it; ++it)
+      for (const auto& cmd : src.GetCommands())
       {
-        switch (it->Type)
+        switch (cmd.Type)
         {
         case GLISS:
-          gliss.Glissade = it->Param1;
+          gliss.Glissade = cmd.Param1;
           break;
         default:
           assert(!"Invalid command");
@@ -249,63 +244,19 @@ namespace Module::ExtremeTracker1
     std::array<GlissData, CHANNELS_COUNT> Gliss;
   };
 
-  class Chiptune : public DAC::Chiptune
-  {
-  public:
-    Chiptune(ModuleData::Ptr data, Parameters::Accessor::Ptr properties)
-      : Data(std::move(data))
-      , Properties(std::move(properties))
-    {}
-
-    TrackModel::Ptr GetTrackModel() const override
-    {
-      return Data;
-    }
-
-    Parameters::Accessor::Ptr GetProperties() const override
-    {
-      return Properties;
-    }
-
-    DAC::DataIterator::Ptr CreateDataIterator() const override
-    {
-      auto iterator = CreateTrackStateIterator(GetFrameDuration(), Data);
-      auto renderer = MakePtr<DataRenderer>(Data);
-      return DAC::CreateDataIterator(std::move(iterator), std::move(renderer));
-    }
-
-    void GetSamples(Devices::DAC::Chip& chip) const override
-    {
-      Data->SetupSamples(chip);
-    }
-
-  private:
-    const ModuleData::Ptr Data;
-    const Parameters::Accessor::Ptr Properties;
-  };
-
-  class Factory : public DAC::Factory
-  {
-  public:
-    DAC::Chiptune::Ptr CreateChiptune(const Binary::Container& rawData,
-                                      Parameters::Container::Ptr properties) const override
-    {
-      DAC::PropertiesHelper props(*properties, CHANNELS_COUNT);
-      DataBuilder dataBuilder(props);
-      if (const auto container = Formats::Chiptune::ExtremeTracker1::Parse(rawData, dataBuilder))
-      {
-        props.SetSource(*container);
-        return MakePtr<Chiptune>(dataBuilder.CaptureResult(), std::move(properties));
-      }
-      else
-      {
-        return {};
-      }
-    }
-  };
-
-  Factory::Ptr CreateFactory()
-  {
-    return MakePtr<Factory>();
-  }
 }  // namespace Module::ExtremeTracker1
+
+namespace Module::DAC
+{
+  Chiptune::Ptr CreateExtremeTracker1Chiptune(const Binary::Container& rawData, Parameters::Container::Ptr properties)
+  {
+    PropertiesHelper props(*properties, ExtremeTracker1::CHANNELS_COUNT);
+    ExtremeTracker1::DataBuilder dataBuilder(props);
+    if (const auto container = Formats::Chiptune::ExtremeTracker1::Parse(rawData, dataBuilder))
+    {
+      props.SetSource(*container);
+      return CreateTrackingChiptune<ExtremeTracker1::DataRenderer>(dataBuilder.CaptureResult(), std::move(properties));
+    }
+    return {};
+  }
+}  // namespace Module::DAC

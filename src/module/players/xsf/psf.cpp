@@ -8,18 +8,19 @@
  *
  **/
 
-#include "module/players/xsf/psf.h"
-
 #include "module/players/platforms.h"
+#include "module/players/properties_helper.h"
 #include "module/players/streaming.h"
+#include "module/players/xsf/all.h"
 #include "module/players/xsf/psf_bios.h"
 #include "module/players/xsf/psf_exe.h"
 #include "module/players/xsf/psf_vfs.h"
 #include "module/players/xsf/xsf.h"
 
-#include "binary/compression/zlib_container.h"
+#include "binary/compression/zlib.h"
+#include "core/plugins_parameters.h"
 #include "debug/log.h"
-#include "module/attributes.h"
+#include "parameters/tracking_helper.h"
 #include "sound/resampler.h"
 
 #include "contract.h"
@@ -183,8 +184,6 @@ namespace Module::PSF
   class PSXEngine
   {
   public:
-    using Ptr = std::shared_ptr<PSXEngine>;
-
     explicit PSXEngine(const ModuleData& data)
     {
       Initialize(data);
@@ -212,6 +211,13 @@ namespace Module::PSF
     uint_t GetSoundFrequency() const
     {
       return SoundFrequency;
+    }
+
+    void SetChannelsMask(uint64_t mask)
+    {
+      auto* const iop = ::psx_get_iop_state(Emu.get());
+      auto* const spu = ::iop_get_spu_state(iop);
+      ::spu_set_mute_mask(spu, mask);
     }
 
     Sound::Chunk Render(uint_t samples)
@@ -286,52 +292,71 @@ namespace Module::PSF
   class Renderer : public Module::Renderer
   {
   public:
-    Renderer(ModuleData::Ptr data, uint_t samplerate)
+    Renderer(ModuleData::Ptr data, Parameters::Accessor::Ptr params, uint_t samplerate)
       : Data(std::move(data))
-      , State(MakePtr<TimedState>(Data->Meta->Duration))
-      , Engine(MakePtr<PSXEngine>(*Data))
-      , Target(Sound::CreateResampler(Engine->GetSoundFrequency(), samplerate))
+      , Params(std::move(params))
+      , State(Data->Meta->Duration)
+      , Engine(*Data)
+      , Target(Sound::CreateResampler(Engine.GetSoundFrequency(), samplerate))
     {}
 
-    Module::State::Ptr GetState() const override
+    Module::State GetState() const override
     {
-      return State;
+      return State.Get();
     }
 
     Sound::Chunk Render() override
     {
-      const auto avail = State->ConsumeUpTo(FRAME_DURATION);
-      return Target->Apply(Engine->Render(GetSamples(avail)));
+      ApplyParameters();
+      const auto avail = State.ConsumeUpTo(FRAME_DURATION);
+      return Target->Apply(Engine.Render(GetSamples(avail)));
     }
 
     void Reset() override
     {
-      State->Reset();
-      Engine->Initialize(*Data);
+      State.Reset();
+      ResetEngine();
     }
 
     void SetPosition(Time::AtMillisecond request) override
     {
-      if (request < State->At())
+      if (request < State.At())
       {
-        Engine->Initialize(*Data);
+        ResetEngine();
       }
-      if (const auto toSkip = State->Seek(request))
+      if (const auto toSkip = State.Seek(request))
       {
-        Engine->Skip(GetSamples(toSkip));
+        Engine.Skip(GetSamples(toSkip));
       }
     }
 
   private:
+    void ResetEngine()
+    {
+      Engine.Initialize(*Data);
+      Params.Reset();
+    }
+
+    void ApplyParameters()
+    {
+      if (Params.IsChanged())
+      {
+        using namespace Parameters::ZXTune::Core;
+        const auto val = Parameters::GetInteger(*Params, CHANNELS_MASK, CHANNELS_MASK_DEFAULT);
+        Engine.SetChannelsMask(val);
+      }
+    }
+
     uint_t GetSamples(Time::Microseconds period) const
     {
-      return period.Get() * Engine->GetSoundFrequency() / period.PER_SECOND;
+      return period.Get() * Engine.GetSoundFrequency() / period.PER_SECOND;
     }
 
   private:
     const ModuleData::Ptr Data;
-    const TimedState::Ptr State;
-    const PSXEngine::Ptr Engine;
+    Parameters::TrackingHelper<Parameters::Accessor> Params;
+    TimedState State;
+    PSXEngine Engine;
     const Sound::Converter::Ptr Target;
   };
 
@@ -343,7 +368,7 @@ namespace Module::PSF
       , Properties(std::move(props))
     {}
 
-    Module::Information::Ptr GetModuleInformation() const override
+    Module::Information GetModuleInformation() const override
     {
       return CreateTimedInfo(Tune->Meta->Duration);
     }
@@ -353,18 +378,30 @@ namespace Module::PSF
       return Properties;
     }
 
-    Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr /*params*/) const override
+    Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr params) const override
     {
-      return MakePtr<Renderer>(Tune, samplerate);
+      return MakePtr<Renderer>(Tune, std::move(params), samplerate);
     }
 
     static Ptr Create(ModuleData::Ptr tune, Parameters::Container::Ptr properties)
     {
+      PropertiesHelper props(*properties);
       if (tune->Meta)
       {
-        tune->Meta->Dump(*properties);
+        tune->Meta->Dump(props);
       }
-      properties->SetValue(ATTR_PLATFORM, tune->Version == 1 ? Platforms::PLAYSTATION : Platforms::PLAYSTATION_2);
+      if (tune->Version == 1)
+      {
+        props.SetPlatform(Platforms::PLAYSTATION);
+        // CXD2922Q
+        props.SetChannels("SPU"sv, 24);
+      }
+      else
+      {
+        props.SetPlatform(Platforms::PLAYSTATION_2);
+        // CXD2922Q
+        props.SetChannels("SPU2"sv, 48);
+      }
       return MakePtr<Holder>(std::move(tune), std::move(properties));
     }
 
@@ -373,31 +410,26 @@ namespace Module::PSF
     const Parameters::Accessor::Ptr Properties;
   };
 
-  class ModuleDataBuilder
+  class ModuleDataBuilder : public XSF::MergeTarget
   {
   public:
-    void AddExe(Binary::View packedSection)
+    void AddProgramSection(Binary::Container::Ptr program) override
     {
-      Require(!Vfs);
-      if (!Exe)
+      if (program)
       {
-        Exe = MakeRWPtr<PsxExe>();
+        AddExe(*program);
       }
-      const auto unpackedSection = Binary::Compression::Zlib::Decompress(packedSection);
-      PsxExe::Parse(*unpackedSection, *Exe);
     }
 
-    void AddVfs(const Binary::Container& reservedSection)
+    void AddReservedSection(Binary::Container::Ptr reserved) override
     {
-      Require(!Exe);
-      if (!Vfs)
+      if (reserved)
       {
-        Vfs = MakeRWPtr<PsxVfs>();
+        AddVfs(*reserved);
       }
-      PsxVfs::Parse(reservedSection, *Vfs);
     }
 
-    void AddMeta(const XSF::MetaInformation& meta)
+    void AddMeta(const XSF::MetaInformation& meta) override
     {
       if (!Meta)
       {
@@ -420,131 +452,43 @@ namespace Module::PSF
     }
 
   private:
+    void AddExe(Binary::View packedSection)
+    {
+      Require(!Vfs);
+      if (!Exe)
+      {
+        Exe = MakeRWPtr<PsxExe>();
+      }
+      const auto unpackedSection = Binary::Compression::Zlib::Decompress(packedSection);
+      PsxExe::Parse(*unpackedSection, *Exe);
+    }
+
+    void AddVfs(const Binary::Container& reservedSection)
+    {
+      Require(!Exe);
+      if (!Vfs)
+      {
+        Vfs = MakeRWPtr<PsxVfs>();
+      }
+      PsxVfs::Parse(reservedSection, *Vfs);
+    }
+
+  private:
     PsxExe::RWPtr Exe;
     PsxVfs::RWPtr Vfs;
     XSF::MetaInformation::RWPtr Meta;
   };
-
-  class Factory : public XSF::Factory
-  {
-  public:
-    Holder::Ptr CreateSinglefileModule(const XSF::File& file, Parameters::Container::Ptr properties) const override
-    {
-      ModuleDataBuilder builder;
-      if (file.PackedProgramSection)
-      {
-        builder.AddExe(*file.PackedProgramSection);
-      }
-      if (file.ReservedSection)
-      {
-        builder.AddVfs(*file.ReservedSection);
-      }
-      if (file.Meta)
-      {
-        builder.AddMeta(*file.Meta);
-      }
-      return Holder::Create(builder.CaptureResult(file.Version), std::move(properties));
-    }
-
-    Holder::Ptr CreateMultifileModule(const XSF::File& file, const XSF::FilesMap& additionalFiles,
-                                      Parameters::Container::Ptr properties) const override
-    {
-      ModuleDataBuilder builder;
-      if (file.PackedProgramSection)
-      {
-        MergeExe(file, additionalFiles, builder);
-      }
-      if (file.ReservedSection)
-      {
-        MergeVfs(file, additionalFiles, builder);
-      }
-      MergeMeta(file, additionalFiles, builder);
-      return Holder::Create(builder.CaptureResult(file.Version), std::move(properties));
-    }
-
-  private:
-    /* https://bitbucket.org/zxtune/zxtune/wiki/MiniPSF
-
-    The proper way to load a minipsf is as follows:
-    - Load the executable data from the minipsf - this becomes the current executable.
-    - Check for the presence of a "_lib" tag. If present:
-      - RECURSIVELY load the executable data from the given library file. (Make sure to limit recursion to avoid
-    crashing - I usually limit it to 10 levels)
-      - Make the _lib executable the current one.
-      - If applicable, we will use the initial program counter/stack pointer from the _lib executable.
-      - Superimpose the originally loaded minipsf executable on top of the current executable. If applicable, use the
-    start address and size to determine where to .
-    - Check for the presence of "_libN" tags for N=2 and up (use "_lib%d")
-      - RECURSIVELY load and superimpose all these EXEs on top of the current EXE. Do not modify the current program
-    counter or stack pointer.
-      - Start at N=2. Stop at the first tag name that doesn't exist.
-    - (done)
-    */
-    static const uint_t MAX_LEVEL = 10;
-
-    static void MergeExe(const XSF::File& data, const XSF::FilesMap& additionalFiles, ModuleDataBuilder& dst,
-                         uint_t level = 1)
-    {
-      auto it = data.Dependencies.begin();
-      const auto lim = data.Dependencies.end();
-      if (it != lim && level < MAX_LEVEL)
-      {
-        MergeExe(additionalFiles.at(*it), additionalFiles, dst, level + 1);
-      }
-      dst.AddExe(*data.PackedProgramSection);
-      if (it != lim && level < MAX_LEVEL)
-      {
-        for (++it; it != lim; ++it)
-        {
-          MergeExe(additionalFiles.at(*it), additionalFiles, dst, level + 1);
-        }
-      }
-    }
-
-    /* https://bitbucket.org/zxtune/zxtune/wiki/MiniPSF2
-
-    The proper way to load a MiniPSF2 is as follows:
-    - First, recursively load the virtual filesystems from each PSF2 file named by a library tag.
-      - The first tag is "_lib"
-      - The remaining tags are "_libN" for N>=2 (use "_lib%d")
-      - Stop at the first tag name that doesn't exist.
-    - Then, load the virtual filesystem from the current PSF2 file.
-
-    If there are conflicting or redundant filenames, they should be overwritten in memory in the order in which the
-    filesystem data was parsed. Later takes priority.
-    */
-    static void MergeVfs(const XSF::File& data, const XSF::FilesMap& additionalFiles, ModuleDataBuilder& dst,
-                         uint_t level = 1)
-    {
-      if (level < MAX_LEVEL)
-      {
-        for (const auto& dep : data.Dependencies)
-        {
-          MergeVfs(additionalFiles.at(dep), additionalFiles, dst, level + 1);
-        }
-      }
-      dst.AddVfs(*data.ReservedSection);
-    }
-
-    static void MergeMeta(const XSF::File& data, const XSF::FilesMap& additionalFiles, ModuleDataBuilder& dst,
-                          uint_t level = 1)
-    {
-      if (level < MAX_LEVEL)
-      {
-        for (const auto& dep : data.Dependencies)
-        {
-          MergeMeta(additionalFiles.at(dep), additionalFiles, dst, level + 1);
-        }
-      }
-      if (data.Meta)
-      {
-        dst.AddMeta(*data.Meta);
-      }
-    }
-  };
-
-  XSF::Factory::Ptr CreateFactory()
-  {
-    return MakePtr<Factory>();
-  }
 }  // namespace Module::PSF
+
+namespace Module::XSF
+{
+  Holder::Ptr CreatePSFModule(const File& file, const FilesMap& additionalFiles, Parameters::Container::Ptr properties)
+  {
+    PSF::ModuleDataBuilder builder;
+    // The EXE and the VFS of a PSF file are loaded with different dependency orders
+    MergeProgramSectionsMultiLibrary(file, additionalFiles, builder);
+    MergeReservedSectionsDepsFirst(file, additionalFiles, builder);
+    MergeMeta(file, additionalFiles, builder);
+    return PSF::Holder::Create(builder.CaptureResult(file.Version), std::move(properties));
+  }
+}  // namespace Module::XSF

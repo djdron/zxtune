@@ -23,13 +23,13 @@
 
 #include "parameters/merged_accessor.h"
 #include "sound/mixer_factory.h"
+#include "time/timer.h"
 
 #include "contract.h"
 #include "make_ptr.h"
 #include "pointers.h"
 
 #include <atomic>
-#include <ctime>
 #include <deque>
 
 namespace
@@ -85,7 +85,7 @@ namespace
   public:
     void Add(Sound::Chunk data)
     {
-      TotalSamples += data.size();
+      TotalSamples.fetch_add(data.size());
       Buffers.emplace_back(std::move(data));
     }
 
@@ -107,7 +107,7 @@ namespace
 
     uint64_t GetTotalSamplesDone() const
     {
-      return TotalSamples;
+      return TotalSamples.load();
     }
 
   private:
@@ -130,21 +130,15 @@ namespace
       std::size_t Avail;
     };
     std::deque<Buff> Buffers;
-    uint64_t TotalSamples = 0;
+    std::atomic<uint64_t> TotalSamples = 0;
   };
 
   class RenderingPerformanceAccountant
   {
   public:
-    void StartAccounting()
+    void Accumulate(Time::Timer::NativeDuration duration)
     {
-      LastStart = std::clock();
-    }
-
-    void StopAccounting()
-    {
-      Clocks += std::clock() - LastStart;
-      ++Frames;
+      RenderTime.fetch_add(duration.Get());
     }
 
     uint_t Measure(uint64_t totalSamples, uint_t sampleRate) const
@@ -153,19 +147,17 @@ namespace
       const uint_t minSamples = sampleRate * MIN_DURATION_SEC;
       if (totalSamples >= minSamples)
       {
-        if (const uint64_t totalClocks = Clocks + Frames / 2)  // compensate measuring error
+        if (const Time::Timer::NativeDuration renderTime{RenderTime.load()})
         {
-          // 100 * (totalSamples / sampleRate) / (totalClocks / CLOCKS_PER_SEC)
-          return (totalSamples * CLOCKS_PER_SEC * 100) / (totalClocks * sampleRate);
+          const auto playbackTime = Time::Timer::NativeDuration::FromRatio(totalSamples, sampleRate);
+          return (playbackTime * 100).Divide<uint_t>(renderTime);
         }
       }
       return 0;
     }
 
   private:
-    std::clock_t LastStart = 0;
-    std::clock_t Clocks = 0;
-    uint_t Frames = 0;
+    std::atomic<uint64_t> RenderTime;
   };
 
   class AnalyzerControl
@@ -239,12 +231,11 @@ namespace
   {
   public:
     PlayerControl(const Module::Holder& holder, uint_t samplerate, Parameters::Accessor::Ptr globalParams)
-      : Duration(holder.GetModuleInformation()->Duration())
+      : Duration(holder.GetModuleInformation().Duration)
       , Samplerate(samplerate)
       , LocalParameters(Parameters::Container::Create())
       , Renderer(Module::CreatePipelinedRenderer(
             holder, samplerate, Parameters::CreateMergedAccessor(LocalParameters, std::move(globalParams))))
-      , State(Renderer->GetState())
     {
       Require(Duration.Get() != 0);
     }
@@ -256,7 +247,7 @@ namespace
 
     uint_t GetPosition() const override
     {
-      return State->At().CastTo<Player::TimeBase>().Get();
+      return Renderer->GetState().At.CastTo<Player::TimeBase>().Get();
     }
 
     uint_t Analyze(uint_t maxEntries, uint8_t* levels) const override
@@ -312,9 +303,9 @@ namespace
   private:
     Sound::Chunk RenderNextFrame()
     {
-      RenderingPerformance.StartAccounting();
+      const Time::Timer timer;
       auto chunk = Renderer->Render();
-      RenderingPerformance.StopAccounting();
+      RenderingPerformance.Accumulate(timer.Elapsed());
       return chunk;
     }
 
@@ -323,7 +314,6 @@ namespace
     const uint_t Samplerate;
     const Parameters::Container::Ptr LocalParameters;
     const Module::Renderer::Ptr Renderer;
-    const Module::State::Ptr State;
     BufferTarget Buffer;
     RenderingPerformanceAccountant RenderingPerformance;
     AnalyzerControl Analyzer;
@@ -368,16 +358,12 @@ EXPORTED jboolean JNICALL Java_app_zxtune_core_jni_JniPlayer_render(JNIEnv* env,
 {
   return Jni::Call(env, [=]() {
     const auto playerHandle = NativePlayerJni::GetHandle(env, self);
-    const Jni::AutoShortArray buf(env, buffer);
-    Jni::CheckArgument(buf, "Empty render buffer");
-    if (const auto player = Player::Storage::Instance().Find(playerHandle))
+    const auto player = Player::Storage::Instance().Get(playerHandle);
+    if (const auto buf = Jni::AutoShortArray(env, buffer))
     {
       return player->Render(buf.Size(), buf.Data());
     }
-    else
-    {
-      return false;
-    }
+    throw Jni::IllegalArgumentException("Empty render buffer");
   });
 }
 

@@ -8,15 +8,17 @@
  *
  **/
 
-#include "module/players/dac/chiptracker.h"
+#include "formats/chiptune/digital/chiptracker.h"
 
 #include "devices/dac/sample_factories.h"
-#include "formats/chiptune/digital/chiptracker.h"
 #include "module/players/dac/dac_properties_helper.h"
 #include "module/players/dac/dac_simple.h"
 #include "module/players/properties_meta.h"
 #include "module/players/simple_orderlist.h"
 #include "module/players/tracking.h"
+
+#include "binary/container.h"
+#include "parameters/container.h"
 
 #include "make_ptr.h"
 
@@ -58,7 +60,6 @@ namespace Module::ChipTracker
     explicit DataBuilder(DAC::PropertiesHelper& props)
       : Properties(props)
       , Meta(props)
-      , Patterns(PatternsBuilder::Create<CHANNELS_COUNT>())
       , Data(MakeRWPtr<ModuleData>(CHANNELS_COUNT))
     {
       Properties.SetSamplesFrequency(SAMPLES_FREQ);
@@ -171,10 +172,10 @@ namespace Module::ChipTracker
       std::fill(Gliss.begin(), Gliss.end(), GlissData());
     }
 
-    void SynthesizeData(const TrackModelState& state, DAC::TrackBuilder& track) override
+    void SynthesizeData(const TrackState& state, DAC::TrackBuilder& track) override
     {
       SynthesizeChannelsData(track);
-      if (0 == state.Quirk())
+      if (0 == state.Quirk)
       {
         GetNewLineState(state, track);
       }
@@ -194,23 +195,17 @@ namespace Module::ChipTracker
       }
     }
 
-    void GetNewLineState(const TrackModelState& state, DAC::TrackBuilder& track)
+    void GetNewLineState(const TrackState& state, DAC::TrackBuilder& track)
     {
       Gliss.fill(GlissData());
-      if (const auto* const line = state.LineObject())
+      if (const auto* const line = Data->GetLine(state))
       {
-        for (uint_t chan = 0; chan != CHANNELS_COUNT; ++chan)
-        {
-          DAC::ChannelDataBuilder builder = track.GetChannel(chan);
-          if (const auto* const src = line->GetChannel(chan))
-          {
-            GetNewChannelState(*src, Gliss[chan], builder);
-          }
-        }
+        line->ForEachChannel(
+            [&](auto chan, const auto& src) { GetNewChannelState(src, Gliss[chan], track.GetChannel(chan)); });
       }
     };
 
-    static void GetNewChannelState(const Cell& src, GlissData& gliss, DAC::ChannelDataBuilder& builder)
+    static void GetNewChannelState(const Cell& src, GlissData& gliss, DAC::ChannelDataBuilder builder)
     {
       if (const bool* enabled = src.GetEnabled())
       {
@@ -232,15 +227,15 @@ namespace Module::ChipTracker
       }
       builder.SetFreqSlideHz(0);
       gliss.Reset();
-      for (CommandsIterator it = src.GetCommands(); it; ++it)
+      for (const auto& cmd : src.GetCommands())
       {
-        switch (it->Type)
+        switch (cmd.Type)
         {
         case SAMPLE_OFFSET:
-          builder.SetPosInSample(it->Param1);
+          builder.SetPosInSample(cmd.Param1);
           break;
         case SLIDE:
-          gliss.Glissade = it->Param1;
+          gliss.Glissade = cmd.Param1;
           break;
         default:
           assert(!"Invalid command");
@@ -253,60 +248,19 @@ namespace Module::ChipTracker
     std::array<GlissData, CHANNELS_COUNT> Gliss;
   };
 
-  class Chiptune : public DAC::Chiptune
-  {
-  public:
-    Chiptune(ModuleData::Ptr data, Parameters::Accessor::Ptr properties)
-      : Data(std::move(data))
-      , Properties(std::move(properties))
-    {}
-
-    TrackModel::Ptr GetTrackModel() const override
-    {
-      return Data;
-    }
-
-    Parameters::Accessor::Ptr GetProperties() const override
-    {
-      return Properties;
-    }
-
-    DAC::DataIterator::Ptr CreateDataIterator() const override
-    {
-      auto iterator = CreateTrackStateIterator(GetFrameDuration(), Data);
-      auto renderer = MakePtr<DataRenderer>(Data);
-      return DAC::CreateDataIterator(std::move(iterator), std::move(renderer));
-    }
-
-    void GetSamples(Devices::DAC::Chip& chip) const override
-    {
-      Data->SetupSamples(chip);
-    }
-
-  private:
-    const ModuleData::Ptr Data;
-    const Parameters::Accessor::Ptr Properties;
-  };
-
-  class Factory : public DAC::Factory
-  {
-  public:
-    DAC::Chiptune::Ptr CreateChiptune(const Binary::Container& rawData,
-                                      Parameters::Container::Ptr properties) const override
-    {
-      DAC::PropertiesHelper props(*properties, CHANNELS_COUNT);
-      DataBuilder dataBuilder(props);
-      if (const auto container = Formats::Chiptune::ChipTracker::Parse(rawData, dataBuilder))
-      {
-        props.SetSource(*container);
-        return MakePtr<Chiptune>(dataBuilder.CaptureResult(), std::move(properties));
-      }
-      return {};
-    }
-  };
-
-  Factory::Ptr CreateFactory()
-  {
-    return MakePtr<Factory>();
-  }
 }  // namespace Module::ChipTracker
+
+namespace Module::DAC
+{
+  Chiptune::Ptr CreateChipTrackerChiptune(const Binary::Container& rawData, Parameters::Container::Ptr properties)
+  {
+    PropertiesHelper props(*properties, ChipTracker::CHANNELS_COUNT);
+    ChipTracker::DataBuilder dataBuilder(props);
+    if (const auto container = Formats::Chiptune::ChipTracker::Parse(rawData, dataBuilder))
+    {
+      props.SetSource(*container);
+      return CreateTrackingChiptune<ChipTracker::DataRenderer>(dataBuilder.CaptureResult(), std::move(properties));
+    }
+    return {};
+  }
+}  // namespace Module::DAC

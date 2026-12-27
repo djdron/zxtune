@@ -13,6 +13,7 @@
 #include "module/players/dac/dac_chiptune.h"
 #include "module/players/tracking.h"
 
+#include "module/holder.h"
 #include "module/renderer.h"
 
 namespace Module::DAC
@@ -99,12 +100,16 @@ namespace Module::DAC
 
     virtual ~DataRenderer() = default;
 
-    virtual void SynthesizeData(const TrackModelState& state, TrackBuilder& track) = 0;
+    virtual void SynthesizeData(const TrackState& state, TrackBuilder& track) = 0;
     virtual void Reset() = 0;
   };
 
-  DataIterator::Ptr CreateDataIterator(TrackStateIterator::Ptr iterator, DataRenderer::Ptr renderer);
+  DataIterator::Ptr CreateDataIterator(Iterator::Ptr iterator, DataRenderer::Ptr renderer);
 
   Renderer::Ptr CreateRenderer(Time::Microseconds frameDuration, DataIterator::Ptr iterator,
                                Devices::DAC::Chip::Ptr device);
+
+  Holder::Ptr CreateHolder(Chiptune::Ptr chiptune);
+
+  Devices::DAC::Chip::Ptr CreateChip(uint_t channels, uint_t samplerate, Parameters::Accessor::Ptr params);
 }  // namespace Module::DAC

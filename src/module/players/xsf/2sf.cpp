@@ -8,18 +8,19 @@
  *
  **/
 
-#include "module/players/xsf/2sf.h"
-
 #include "formats/chiptune/emulation/nintendodssoundformat.h"
 #include "module/players/platforms.h"
+#include "module/players/properties_helper.h"
 #include "module/players/streaming.h"
+#include "module/players/xsf/all.h"
 #include "module/players/xsf/memory_region.h"
 #include "module/players/xsf/xsf.h"
 
-#include "binary/compression/zlib_container.h"
+#include "binary/compression/zlib.h"
+#include "core/plugins_parameters.h"
 #include "debug/log.h"
 #include "math/bitops.h"
-#include "module/attributes.h"
+#include "parameters/tracking_helper.h"
 #include "sound/resampler.h"
 
 #include "contract.h"
@@ -84,6 +85,11 @@ namespace Module::TwoSF
     ~DSEngine()
     {
       ::state_deinit(&State);
+    }
+
+    void SetChannelsMask(uint_t mask)
+    {
+      State.dwChannelMute = mask;
     }
 
     Sound::Chunk Render(uint_t samples)
@@ -214,45 +220,65 @@ namespace Module::TwoSF
   class Renderer : public Module::Renderer
   {
   public:
-    Renderer(ModuleData::Ptr data, Sound::Converter::Ptr target)
+    Renderer(ModuleData::Ptr data, Parameters::Accessor::Ptr params, Sound::Converter::Ptr target)
       : Data(std::move(data))
-      , State(MakePtr<TimedState>(Data->Meta->Duration))
+      , Params(std::move(params))
+      , State(Data->Meta->Duration)
       , Target(std::move(target))
       , Engine(MakePtr<DSEngine>(*Data))
     {}
 
-    Module::State::Ptr GetState() const override
+    Module::State GetState() const override
     {
-      return State;
+      return State.Get();
     }
 
     Sound::Chunk Render() override
     {
-      const auto avail = State->ConsumeUpTo(FRAME_DURATION);
+      ApplyParameters();
+      const auto avail = State.ConsumeUpTo(FRAME_DURATION);
       return Target->Apply(Engine->Render(GetSamples(avail)));
     }
 
     void Reset() override
     {
-      State->Reset();
-      Engine = MakePtr<DSEngine>(*Data);
+      State.Reset();
+      ResetEngine();
     }
 
     void SetPosition(Time::AtMillisecond request) override
     {
-      if (request < State->At())
+      if (request < State.At())
       {
-        Engine = MakePtr<DSEngine>(*Data);
+        ResetEngine();
       }
-      if (const auto toSkip = State->Seek(request))
+      if (const auto toSkip = State.Seek(request))
       {
         Engine->Skip(GetSamples(toSkip));
       }
     }
 
   private:
+    void ResetEngine()
+    {
+      Engine = MakePtr<DSEngine>(*Data);
+      Params.Reset();
+    }
+
+    void ApplyParameters()
+    {
+      if (Params.IsChanged())
+      {
+        using namespace Parameters::ZXTune::Core;
+        const auto val = Parameters::GetInteger(*Params, CHANNELS_MASK, CHANNELS_MASK_DEFAULT);
+        Engine->SetChannelsMask(val);
+      }
+    }
+
+  private:
     const ModuleData::Ptr Data;
-    const TimedState::Ptr State;
+    Parameters::TrackingHelper<Parameters::Accessor> Params;
+    TimedState State;
     const Sound::Converter::Ptr Target;
     DSEngine::Ptr Engine;
   };
@@ -265,7 +291,7 @@ namespace Module::TwoSF
       , Properties(std::move(props))
     {}
 
-    Module::Information::Ptr GetModuleInformation() const override
+    Module::Information GetModuleInformation() const override
     {
       return CreateTimedInfo(Tune->Meta->Duration);
     }
@@ -275,18 +301,21 @@ namespace Module::TwoSF
       return Properties;
     }
 
-    Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr /*params*/) const override
+    Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr params) const override
     {
-      return MakePtr<Renderer>(Tune, Sound::CreateResampler(DSEngine::SAMPLERATE, samplerate));
+      return MakePtr<Renderer>(Tune, std::move(params), Sound::CreateResampler(DSEngine::SAMPLERATE, samplerate));
     }
 
     static Ptr Create(ModuleData::Ptr tune, Parameters::Container::Ptr properties)
     {
+      PropertiesHelper props(*properties);
       if (tune->Meta)
       {
-        tune->Meta->Dump(*properties);
+        tune->Meta->Dump(props);
       }
-      properties->SetValue(ATTR_PLATFORM, Platforms::NINTENDO_DS);
+      props.SetPlatform(Platforms::NINTENDO_DS);
+      // Mitsumi MM3205B
+      props.SetChannels("DSP"sv, 16);
       return MakePtr<Holder>(std::move(tune), std::move(properties));
     }
 
@@ -295,26 +324,30 @@ namespace Module::TwoSF
     const Parameters::Accessor::Ptr Properties;
   };
 
-  class ModuleDataBuilder
+  class ModuleDataBuilder : public XSF::MergeTarget
   {
   public:
     ModuleDataBuilder()
       : Result(MakeRWPtr<ModuleData>())
     {}
 
-    void AddProgramSection(Binary::Container::Ptr packedSection)
+    void AddProgramSection(Binary::Container::Ptr program) override
     {
-      Require(!!packedSection);
-      Result->PackedProgramSections.push_back(std::move(packedSection));
+      if (program)
+      {
+        Result->PackedProgramSections.emplace_back(std::move(program));
+      }
     }
 
-    void AddReservedSection(Binary::Container::Ptr reservedSection)
+    void AddReservedSection(Binary::Container::Ptr reserved) override
     {
-      Require(!!reservedSection);
-      Result->ReservedSections.push_back(std::move(reservedSection));
+      if (reserved)
+      {
+        Result->ReservedSections.emplace_back(std::move(reserved));
+      }
     }
 
-    void AddMeta(const XSF::MetaInformation& meta)
+    void AddMeta(const XSF::MetaInformation& meta) override
     {
       if (!Meta)
       {
@@ -335,76 +368,15 @@ namespace Module::TwoSF
     const ModuleData::RWPtr Result;
     XSF::MetaInformation::RWPtr Meta;
   };
-
-  class Factory : public XSF::Factory
-  {
-  public:
-    Holder::Ptr CreateSinglefileModule(const XSF::File& file, Parameters::Container::Ptr properties) const override
-    {
-      ModuleDataBuilder builder;
-      if (file.PackedProgramSection)
-      {
-        builder.AddProgramSection(file.PackedProgramSection);
-      }
-      if (file.ReservedSection)
-      {
-        builder.AddReservedSection(file.ReservedSection);
-      }
-      if (file.Meta)
-      {
-        builder.AddMeta(*file.Meta);
-      }
-      return Holder::Create(builder.CaptureResult(), std::move(properties));
-    }
-
-    Holder::Ptr CreateMultifileModule(const XSF::File& file, const XSF::FilesMap& additionalFiles,
-                                      Parameters::Container::Ptr properties) const override
-    {
-      ModuleDataBuilder builder;
-      MergeSections(file, additionalFiles, builder);
-      MergeMeta(file, additionalFiles, builder);
-      return Holder::Create(builder.CaptureResult(), std::move(properties));
-    }
-
-  private:
-    static const uint_t MAX_LEVEL = 10;
-
-    static void MergeSections(const XSF::File& data, const XSF::FilesMap& additionalFiles, ModuleDataBuilder& dst,
-                              uint_t level = 1)
-    {
-      if (!data.Dependencies.empty() && level < MAX_LEVEL)
-      {
-        MergeSections(additionalFiles.at(data.Dependencies.front()), additionalFiles, dst, level + 1);
-      }
-      if (data.PackedProgramSection)
-      {
-        dst.AddProgramSection(data.PackedProgramSection);
-      }
-      if (data.ReservedSection)
-      {
-        dst.AddReservedSection(data.ReservedSection);
-      }
-    }
-
-    static void MergeMeta(const XSF::File& data, const XSF::FilesMap& additionalFiles, ModuleDataBuilder& dst,
-                          uint_t level = 1)
-    {
-      if (level < MAX_LEVEL)
-      {
-        for (const auto& dep : data.Dependencies)
-        {
-          MergeMeta(additionalFiles.at(dep), additionalFiles, dst, level + 1);
-        }
-      }
-      if (data.Meta)
-      {
-        dst.AddMeta(*data.Meta);
-      }
-    }
-  };
-
-  XSF::Factory::Ptr CreateFactory()
-  {
-    return MakePtr<Factory>();
-  }
 }  // namespace Module::TwoSF
+
+namespace Module::XSF
+{
+  Holder::Ptr Create2SFModule(const File& file, const FilesMap& additionalFiles, Parameters::Container::Ptr properties)
+  {
+    TwoSF::ModuleDataBuilder builder;
+    MergeSectionsSingleLibrary(file, additionalFiles, builder);
+    MergeMeta(file, additionalFiles, builder);
+    return TwoSF::Holder::Create(builder.CaptureResult(), std::move(properties));
+  }
+}  // namespace Module::XSF

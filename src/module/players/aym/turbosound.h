@@ -20,18 +20,12 @@ namespace Module::TurboSound
 {
   const uint_t TRACK_CHANNELS = AYM::TRACK_CHANNELS * Devices::TurboSound::CHIPS;
 
-  inline Strings::Array MakeChannelsNames()
-  {
-    static_assert(TRACK_CHANNELS == 6);
-    return {"A1"s, "B1"s, "C1"s, "N1"s, "E1"s, "A2"s, "B2"s, "C2"s, "N2"s, "E2"s};
-  }
-
   class DataIterator : public Iterator
   {
   public:
     using Ptr = std::unique_ptr<DataIterator>;
 
-    virtual State::Ptr GetStateObserver() const = 0;
+    virtual State GetState() const = 0;
 
     virtual Devices::TurboSound::Registers GetData() const = 0;
   };
@@ -45,7 +39,7 @@ namespace Module::TurboSound
     virtual Time::Microseconds GetFrameDuration() const = 0;
 
     // One of
-    virtual TrackModel::Ptr FindTrackModel() const = 0;
+    virtual Module::TrackModel::Ptr FindTrackModel() const = 0;
     virtual Module::StreamModel::Ptr FindStreamModel() const = 0;
 
     virtual Parameters::Accessor::Ptr GetProperties() const = 0;

@@ -8,12 +8,16 @@
  *
  **/
 
-#include "module/players/aym/soundtracker.h"
+#include "formats/chiptune/aym/soundtracker.h"
 
 #include "module/players/aym/aym_base_track.h"
+#include "module/players/aym/aym_chiptune.h"
 #include "module/players/aym/aym_properties_helper.h"
 #include "module/players/properties_meta.h"
 #include "module/players/simple_orderlist.h"
+
+#include "binary/container.h"
+#include "parameters/container.h"
 
 #include "make_ptr.h"
 
@@ -39,10 +43,9 @@ namespace Module::SoundTracker
     explicit DataBuilder(AYM::PropertiesHelper& props)
       : Properties(props)
       , Meta(props)
-      , Patterns(PatternsBuilder::Create<AYM::TRACK_CHANNELS>())
       , Data(MakeRWPtr<ModuleData>())
     {
-      Properties.SetFrequencyTable(TABLE_SOUNDTRACKER);
+      Properties.SetFrequencyTable(AYM::TABLE_SOUNDTRACKER);
     }
 
     Formats::Chiptune::MetaBuilder& GetMetaBuilder() override
@@ -184,9 +187,9 @@ namespace Module::SoundTracker
 
     void SetNewState(const Cell& src)
     {
-      for (CommandsIterator it = src.GetCommands(); it; ++it)
+      for (const auto& cmd : src.GetCommands())
       {
-        ApplyCommand(*it);
+        ApplyCommand(cmd);
       }
     }
 
@@ -389,9 +392,9 @@ namespace Module::SoundTracker
       EnvType = EnvTone = 0;
     }
 
-    void SynthesizeData(const TrackModelState& state, AYM::TrackBuilder& track) override
+    void SynthesizeData(const TrackState& state, AYM::TrackBuilder& track) override
     {
-      if (0 == state.Quirk())
+      if (0 == state.Quirk)
       {
         SwitchToNewLine(state);
       }
@@ -400,10 +403,9 @@ namespace Module::SoundTracker
     }
 
   private:
-    void SwitchToNewLine(const TrackModelState& state)
+    void SwitchToNewLine(const TrackState& state)
     {
-      assert(0 == state.Quirk());
-      if (const auto* const line = state.LineObject())
+      if (const auto* const line = Data->GetLine(state))
       {
         if (const auto* const chan = line->GetChannel(0))
         {
@@ -422,7 +424,7 @@ namespace Module::SoundTracker
 
     void SynthesizeChannelsData(const TrackState& state, AYM::TrackBuilder& track) const
     {
-      const int_t transposition = Data->Order->GetTransposition(state.Position());
+      const int_t transposition = Data->Order->GetTransposition(state.Position);
       {
         ChannelBuilder channel(transposition, track, 0);
         StateA.Synthesize(channel);
@@ -456,37 +458,36 @@ namespace Module::SoundTracker
     ChannelState StateC;
     uint_t EnvType = 0, EnvTone = 0;
   };
-
-  class Factory : public AYM::Factory
-  {
-  public:
-    explicit Factory(Formats::Chiptune::SoundTracker::Decoder::Ptr decoder)
-      : Decoder(std::move(decoder))
-    {}
-
-    AYM::Chiptune::Ptr CreateChiptune(const Binary::Container& rawData,
-                                      Parameters::Container::Ptr properties) const override
-    {
-      AYM::PropertiesHelper props(*properties);
-      DataBuilder dataBuilder(props);
-      if (const auto container = Decoder->Parse(rawData, dataBuilder))
-      {
-        props.SetSource(*container);
-        return MakePtr<AYM::TrackingChiptune<ModuleData, DataRenderer>>(dataBuilder.CaptureResult(),
-                                                                        std::move(properties));
-      }
-      else
-      {
-        return {};
-      }
-    }
-
-  private:
-    const Formats::Chiptune::SoundTracker::Decoder::Ptr Decoder;
-  };
-
-  Factory::Ptr CreateFactory(Formats::Chiptune::SoundTracker::Decoder::Ptr decoder)
-  {
-    return MakePtr<Factory>(std::move(decoder));
-  }
 }  // namespace Module::SoundTracker
+
+namespace Module::AYM
+{
+  Chiptune::Ptr CreateModule(const Binary::Container& rawData, Parameters::Container::Ptr properties,
+                             Formats::Chiptune::SoundTracker::Parser parse)
+  {
+    PropertiesHelper props(*properties);
+    SoundTracker::DataBuilder dataBuilder(props);
+    if (const auto container = parse(rawData, dataBuilder))
+    {
+      props.SetSource(*container);
+      return CreateTrackingChiptune<SoundTracker::DataRenderer>(dataBuilder.CaptureResult(), std::move(properties));
+    }
+    return {};
+  }
+
+  Chiptune::Ptr CreateSoundTrackerChiptune(const Binary::Container& rawData, Parameters::Container::Ptr properties)
+  {
+    return CreateModule(rawData, std::move(properties), Formats::Chiptune::SoundTracker::Ver1::Parse);
+  }
+
+  Chiptune::Ptr CreateSoundTrackerCompiledChiptune(const Binary::Container& rawData,
+                                                   Parameters::Container::Ptr properties)
+  {
+    return CreateModule(rawData, std::move(properties), Formats::Chiptune::SoundTracker::Ver1::ParseCompiled);
+  }
+
+  Chiptune::Ptr CreateSoundTracker3Chiptune(const Binary::Container& rawData, Parameters::Container::Ptr properties)
+  {
+    return CreateModule(rawData, std::move(properties), Formats::Chiptune::SoundTracker::Ver3::Parse);
+  }
+}  // namespace Module::AYM

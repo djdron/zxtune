@@ -8,19 +8,21 @@
  *
  **/
 
-#include "module/players/xsf/sdsf.h"
-
 #include "module/players/platforms.h"
+#include "module/players/properties_helper.h"
 #include "module/players/streaming.h"
+#include "module/players/xsf/all.h"
 #include "module/players/xsf/xsf.h"
 
-#include "binary/compression/zlib_container.h"
+#include "binary/compression/zlib.h"
+#include "core/plugins_parameters.h"
 #include "debug/log.h"
-#include "module/attributes.h"
+#include "parameters/tracking_helper.h"
 #include "sound/resampler.h"
 
 #include "byteorder.h"
 #include "contract.h"
+#include "error_tools.h"
 #include "make_ptr.h"
 
 #include "3rdparty/ht/Core/sega.h"
@@ -61,7 +63,7 @@ namespace Module::SDSF
   private:
     HTLibrary()
     {
-      Require(0 == ::sega_init());
+      ::sega_init();
     }
 
   public:
@@ -118,17 +120,17 @@ namespace Module::SDSF
       SetupSections(data.Sections);
     }
 
+    void SetChannelsMask(uint64_t mask)
+    {
+      ::sega_set_mute_mask(Emu.get(), mask);
+    }
+
     Sound::Chunk Render(uint_t samples)
     {
       Sound::Chunk result(samples);
       for (uint32_t doneSamples = 0; doneSamples < samples;)
       {
-        uint32_t toRender = samples - doneSamples;
-        const auto res =
-            ::sega_execute(Emu.get(), 0x7fffffff, safe_ptr_cast<short int*>(&result[doneSamples]), &toRender);
-        Require(res >= 0);
-        Require(toRender != 0);
-        doneSamples += toRender;
+        doneSamples += Execute(samples - doneSamples, safe_ptr_cast<short int*>(&result[doneSamples]));
       }
       return result;
     }
@@ -137,27 +139,45 @@ namespace Module::SDSF
     {
       for (uint32_t skippedSamples = 0; skippedSamples < samples;)
       {
-        uint32_t toSkip = samples - skippedSamples;
-        const auto res = ::sega_execute(Emu.get(), 0x7fffffff, nullptr, &toSkip);
-        Require(res >= 0);
-        Require(toSkip != 0);
-        skippedSamples += toSkip;
+        skippedSamples += Execute(samples - skippedSamples, nullptr);
       }
     }
 
   private:
+    uint32_t Execute(uint32_t samples, short int* output) const
+    {
+      uint32_t produced = samples;
+      const auto res = ::sega_execute(Emu.get(), 0x7fffffff, output, &produced);
+      const auto* action = output ? "render" : "skip";
+      if (res < 0)
+      {
+        throw MakeFormattedError(THIS_LINE, "SSF: failed to {}: {}", action, res);
+      }
+      else if (0 == produced)
+      {
+        throw MakeFormattedError(THIS_LINE, "SSF: failed to {}: no samples produced", action);
+      }
+      return produced;
+    }
+
     void SetupSections(const std::list<Binary::Data::Ptr>& sections)
     {
       for (const auto& packed : sections)
       {
         const auto unpackedSection = Binary::Compression::Zlib::Decompress(*packed);
         const auto rawSize = unpackedSection->Size();
-        Require(rawSize > sizeof(le_uint32_t));
+        if (rawSize <= sizeof(le_uint32_t))
+        {
+          throw MakeFormattedError(THIS_LINE, "SSF: invalid section size: {}", rawSize);
+        }
         auto* const rawStart = static_cast<le_uint32_t*>(const_cast<void*>(unpackedSection->Start()));
         const auto toCopy = FixupSection(rawStart, rawSize);
         // TODO: make input const
         Dbg("Section {} -> {}  @ 0x{:08x}", packed->Size(), toCopy, *rawStart);
-        Require(0 == ::sega_upload_program(Emu.get(), rawStart, toCopy));
+        if (const auto res = ::sega_upload_program(Emu.get(), rawStart, toCopy))
+        {
+          throw MakeFormattedError(THIS_LINE, "SSF: failed to upload program section: {}", res);
+        }
       }
     }
 
@@ -185,46 +205,66 @@ namespace Module::SDSF
   class Renderer : public Module::Renderer
   {
   public:
-    Renderer(ModuleData::Ptr data, Sound::Converter::Ptr target)
+    Renderer(ModuleData::Ptr data, Parameters::Accessor::Ptr params, Sound::Converter::Ptr target)
       : Data(std::move(data))
-      , State(MakePtr<TimedState>(Data->Meta->Duration))
+      , Params(std::move(params))
+      , State(Data->Meta->Duration)
       , Target(std::move(target))
     {
       Engine.Initialize(*Data);
     }
 
-    Module::State::Ptr GetState() const override
+    Module::State GetState() const override
     {
-      return State;
+      return State.Get();
     }
 
     Sound::Chunk Render() override
     {
-      const auto avail = State->ConsumeUpTo(FRAME_DURATION);
+      ApplyParameters();
+      const auto avail = State.ConsumeUpTo(FRAME_DURATION);
       return Target->Apply(Engine.Render(GetSamples(avail)));
     }
 
     void Reset() override
     {
-      State->Reset();
-      Engine.Initialize(*Data);
+      State.Reset();
+      ResetEngine();
     }
 
     void SetPosition(Time::AtMillisecond request) override
     {
-      if (request < State->At())
+      if (request < State.At())
       {
-        Engine.Initialize(*Data);
+        ResetEngine();
       }
-      if (const auto toSkip = State->Seek(request))
+      if (const auto toSkip = State.Seek(request))
       {
         Engine.Skip(GetSamples(toSkip));
       }
     }
 
   private:
+    void ResetEngine()
+    {
+      Engine.Initialize(*Data);
+      Params.Reset();
+    }
+
+    void ApplyParameters()
+    {
+      if (Params.IsChanged())
+      {
+        using namespace Parameters::ZXTune::Core;
+        const auto val = Parameters::GetInteger(*Params, CHANNELS_MASK, CHANNELS_MASK_DEFAULT);
+        Engine.SetChannelsMask(val);
+      }
+    }
+
+  private:
     const ModuleData::Ptr Data;
-    const TimedState::Ptr State;
+    Parameters::TrackingHelper<Parameters::Accessor> Params;
+    TimedState State;
     SegaEngine Engine;
     const Sound::Converter::Ptr Target;
   };
@@ -237,7 +277,7 @@ namespace Module::SDSF
       , Properties(std::move(props))
     {}
 
-    Module::Information::Ptr GetModuleInformation() const override
+    Module::Information GetModuleInformation() const override
     {
       return CreateTimedInfo(Tune->Meta->Duration);
     }
@@ -247,37 +287,53 @@ namespace Module::SDSF
       return Properties;
     }
 
-    Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr /*params*/) const override
+    Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr params) const override
     {
-      return MakePtr<Renderer>(Tune, Sound::CreateResampler(SegaEngine::SAMPLERATE, samplerate));
+      return MakePtr<Renderer>(Tune, std::move(params), Sound::CreateResampler(SegaEngine::SAMPLERATE, samplerate));
     }
 
     static Ptr Create(ModuleData::Ptr tune, Parameters::Container::Ptr properties)
     {
+      PropertiesHelper props(*properties);
       if (tune->Meta)
       {
-        tune->Meta->Dump(*properties);
+        tune->Meta->Dump(props);
       }
-      properties->SetValue(ATTR_PLATFORM, tune->Version == 0x11 ? Platforms::SEGA_SATURN : Platforms::DREAMCAST);
+      if (tune->Version == 0x11)
+      {
+        props.SetPlatform(Platforms::SEGA_SATURN);
+        // As in vgm
+        props.SetChannels("SCSP"sv, 32);
+      }
+      else
+      {
+        props.SetPlatform(Platforms::DREAMCAST);
+        // 315-6119,315-6232
+        props.SetChannels("AICA"sv, 64);
+      }
       return MakePtr<Holder>(std::move(tune), std::move(properties));
     }
 
   private:
     const ModuleData::Ptr Tune;
-    const Information::Ptr Info;
     const Parameters::Accessor::Ptr Properties;
   };
 
-  class ModuleDataBuilder
+  class ModuleDataBuilder : public XSF::MergeTarget
   {
   public:
-    void AddSection(Binary::Data::Ptr data)
+    void AddProgramSection(Binary::Container::Ptr program) override
     {
-      Require(!!data);
-      Sections.emplace_back(std::move(data));
+      Require(!!program);
+      Sections.emplace_back(std::move(program));
     }
 
-    void AddMeta(const XSF::MetaInformation& meta)
+    void AddReservedSection(Binary::Container::Ptr /*reserved*/) override
+    {
+      // the reserved section is not a part of the SSF/DSF format
+    }
+
+    void AddMeta(const XSF::MetaInformation& meta) override
     {
       if (!Meta)
       {
@@ -302,90 +358,15 @@ namespace Module::SDSF
     std::list<Binary::Data::Ptr> Sections;
     XSF::MetaInformation::RWPtr Meta;
   };
-
-  class Factory : public XSF::Factory
-  {
-  public:
-    Holder::Ptr CreateSinglefileModule(const XSF::File& file, Parameters::Container::Ptr properties) const override
-    {
-      ModuleDataBuilder builder;
-      Require(!!file.PackedProgramSection);
-      Require(!file.ReservedSection);
-      builder.AddSection(file.PackedProgramSection);
-      if (file.Meta)
-      {
-        builder.AddMeta(*file.Meta);
-      }
-      return Holder::Create(builder.CaptureResult(file.Version), std::move(properties));
-    }
-
-    Holder::Ptr CreateMultifileModule(const XSF::File& file, const XSF::FilesMap& additionalFiles,
-                                      Parameters::Container::Ptr properties) const override
-    {
-      ModuleDataBuilder builder;
-      MergeSections(file, additionalFiles, builder);
-      MergeMeta(file, additionalFiles, builder);
-      return Holder::Create(builder.CaptureResult(file.Version), std::move(properties));
-    }
-
-  private:
-    /* https://bitbucket.org/zxtune/zxtune/wiki/MiniPSF
-
-    The proper way to load a minipsf is as follows:
-    - Load the executable data from the minipsf - this becomes the current executable.
-    - Check for the presence of a "_lib" tag. If present:
-      - RECURSIVELY load the executable data from the given library file. (Make sure to limit recursion to avoid
-    crashing - I usually limit it to 10 levels)
-      - Make the _lib executable the current one.
-      - If applicable, we will use the initial program counter/stack pointer from the _lib executable.
-      - Superimpose the originally loaded minipsf executable on top of the current executable. If applicable, use the
-    start address and size to determine where to .
-    - Check for the presence of "_libN" tags for N=2 and up (use "_lib%d")
-      - RECURSIVELY load and superimpose all these EXEs on top of the current EXE. Do not modify the current program
-    counter or stack pointer.
-      - Start at N=2. Stop at the first tag name that doesn't exist.
-    - (done)
-    */
-    static const uint_t MAX_LEVEL = 10;
-
-    static void MergeSections(const XSF::File& data, const XSF::FilesMap& additionalFiles, ModuleDataBuilder& dst,
-                              uint_t level = 1)
-    {
-      auto it = data.Dependencies.begin();
-      const auto lim = data.Dependencies.end();
-      if (it != lim && level < MAX_LEVEL)
-      {
-        MergeSections(additionalFiles.at(*it), additionalFiles, dst, level + 1);
-      }
-      dst.AddSection(data.PackedProgramSection);
-      if (it != lim && level < MAX_LEVEL)
-      {
-        for (++it; it != lim; ++it)
-        {
-          MergeSections(additionalFiles.at(*it), additionalFiles, dst, level + 1);
-        }
-      }
-    }
-
-    static void MergeMeta(const XSF::File& data, const XSF::FilesMap& additionalFiles, ModuleDataBuilder& dst,
-                          uint_t level = 1)
-    {
-      if (level < MAX_LEVEL)
-      {
-        for (const auto& dep : data.Dependencies)
-        {
-          MergeMeta(additionalFiles.at(dep), additionalFiles, dst, level + 1);
-        }
-      }
-      if (data.Meta)
-      {
-        dst.AddMeta(*data.Meta);
-      }
-    }
-  };
-
-  XSF::Factory::Ptr CreateFactory()
-  {
-    return MakePtr<Factory>();
-  }
 }  // namespace Module::SDSF
+
+namespace Module::XSF
+{
+  Holder::Ptr CreateSDSFModule(const File& file, const FilesMap& additionalFiles, Parameters::Container::Ptr properties)
+  {
+    SDSF::ModuleDataBuilder builder;
+    MergeProgramSectionsMultiLibrary(file, additionalFiles, builder);
+    MergeMeta(file, additionalFiles, builder);
+    return SDSF::Holder::Create(builder.CaptureResult(file.Version), std::move(properties));
+  }
+}  // namespace Module::XSF

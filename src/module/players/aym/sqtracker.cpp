@@ -8,21 +8,24 @@
  *
  **/
 
-#include "module/players/aym/sqtracker.h"
-
 #include "formats/chiptune/aym/sqtracker.h"
+
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_track.h"
+#include "module/players/aym/aym_chiptune.h"
 #include "module/players/aym/aym_properties_helper.h"
 #include "module/players/properties_meta.h"
 #include "module/players/simple_orderlist.h"
 
+#include "binary/container.h"
 #include "debug/log.h"
+#include "parameters/container.h"
 
 #include "make_ptr.h"
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -142,13 +145,13 @@ namespace Module::SQTracker
       if (!FlatPatterns)
       {
         FlatPatterns = CreateFlatPatterns(GetOrder());
-        RawPatterns = PatternsSet::Ptr();
+        RawPatterns = {};
       }
       return *FlatPatterns;
     }
 
     Formats::Chiptune::SQTracker::Positions Positions;
-    mutable PatternsSet::Ptr RawPatterns;
+    mutable std::optional<PatternsSet> RawPatterns;
     SparsedObjectsStorage<Sample> Samples;
     SparsedObjectsStorage<Ornament> Ornaments;
 
@@ -168,10 +171,10 @@ namespace Module::SQTracker
       return MakePtr<SimpleOrderList>(Positions.Loop, std::move(newIndices));
     }
 
-    PatternsSet::Ptr CreateFlatPatterns(const OrderList& order) const
+    PatternsSet CreateFlatPatterns(const OrderList& order) const
     {
       Dbg("Convert patterns");
-      PatternsBuilder builder = PatternsBuilder::Create<AYM::TRACK_CHANNELS>();
+      PatternsBuilder builder;
       std::unordered_set<uint_t> donePatterns;
       for (uint_t pos = 0, lim = order.GetSize(); pos != lim; ++pos)
       {
@@ -349,14 +352,14 @@ namespace Module::SQTracker
       {
         dst.SetOrnament(*ornament);
       }
-      for (CommandsIterator it = src.GetCommands(); it; ++it)
+      for (const auto& cmd : src.GetCommands())
       {
-        switch (it->Type)
+        switch (cmd.Type)
         {
         case TEMPO_ADDON:
           if (effectsEnabled)
           {
-            tempoAddon += it->Param1;
+            tempoAddon += cmd.Param1;
           }
           break;
         case ATTENUATION:
@@ -367,7 +370,7 @@ namespace Module::SQTracker
           }
           [[fallthrough]];
         default:
-          dst.AddCommand(it->Type, it->Param1, it->Param2, it->Param3);
+          dst.AddCommand(cmd.Type, cmd.Param1, cmd.Param2, cmd.Param3);
           break;
         }
       }
@@ -376,30 +379,16 @@ namespace Module::SQTracker
 
   private:
     mutable OrderList::Ptr FlatOrder;
-    mutable PatternsSet::Ptr FlatPatterns;
+    mutable std::optional<PatternsSet> FlatPatterns;
   };
 
   class SingleChannelPatternsBuilder : public PatternsBuilder
   {
-    explicit SingleChannelPatternsBuilder(MutablePatternsSet::Ptr patterns)
-      : PatternsBuilder(std::move(patterns))
-    {}
-
   public:
-    SingleChannelPatternsBuilder(SingleChannelPatternsBuilder&& rh) noexcept = default;
-
     void StartLine(uint_t index) override
     {
       PatternsBuilder::StartLine(index);
       SetChannel(0);
-    }
-
-    static SingleChannelPatternsBuilder Create()
-    {
-      using LineType = MultichannelMutableLine<1>;
-      using PatternType = SparsedMutablePattern<LineType>;
-      using PatternsSetType = SparsedMutablePatternsSet<PatternType>;
-      return SingleChannelPatternsBuilder(MakePtr<PatternsSetType>());
     }
   };
 
@@ -409,10 +398,9 @@ namespace Module::SQTracker
     explicit DataBuilder(AYM::PropertiesHelper& props)
       : Properties(props)
       , Meta(props)
-      , Patterns(SingleChannelPatternsBuilder::Create())
       , Data(MakeRWPtr<ModuleData>())
     {
-      Properties.SetFrequencyTable(TABLE_SQTRACKER);
+      Properties.SetFrequencyTable(AYM::TABLE_SQTRACKER);
     }
 
     Formats::Chiptune::MetaBuilder& GetMetaBuilder() override
@@ -547,13 +535,13 @@ namespace Module::SQTracker
       std::fill(PlayerState.begin(), PlayerState.end(), ChannelState());
     }
 
-    void SynthesizeData(const TrackModelState& state, AYM::TrackBuilder& track) override
+    void SynthesizeData(const TrackState& state, AYM::TrackBuilder& track) override
     {
-      if (0 == state.Quirk())
+      if (0 == state.Quirk)
       {
-        if (0 == state.Line())
+        if (0 == state.Line)
         {
-          StartNewPattern(Data->Positions.GetLine(state.Position()));
+          StartNewPattern(Data->Positions.GetLine(state.Position));
         }
         GetNewLineState(state, track);
       }
@@ -570,9 +558,9 @@ namespace Module::SQTracker
       }
     }
 
-    void GetNewLineState(const TrackModelState& state, AYM::TrackBuilder& track)
+    void GetNewLineState(const TrackState& state, AYM::TrackBuilder& track)
     {
-      if (const auto* const line = state.LineObject())
+      if (const auto* const line = Data->GetLine(state))
       {
         for (uint_t idx = 0; idx != PlayerState.size(); ++idx)
         {
@@ -615,45 +603,45 @@ namespace Module::SQTracker
         dst.OrnamentPos = 0;
       }
 
-      for (CommandsIterator it = src.GetCommands(); it; ++it)
+      for (const auto& cmd : src.GetCommands())
       {
-        switch (it->Type)
+        switch (cmd.Type)
         {
         case ENVELOPE:
-          track.SetEnvelopeType(it->Param1);
-          track.SetEnvelopeTone(it->Param2);
+          track.SetEnvelopeType(cmd.Param1);
+          track.SetEnvelopeTone(cmd.Param2);
           dst.Envelope = true;
           break;
         case GLISS:
-          dst.Glissade = it->Param1;
+          dst.Glissade = cmd.Param1;
           dst.Sliding = 0;
           break;
         case ATTENUATION:
           // global
-          if (it->Param2)
+          if (cmd.Param2)
           {
             for (auto& chan : PlayerState)
             {
-              chan.Attenuation = it->Param1;
+              chan.Attenuation = cmd.Param1;
             }
           }
           else
           {
-            dst.Attenuation = it->Param1;
+            dst.Attenuation = cmd.Param1;
           }
           break;
         case ATTENUATION_ADDON:
           // global
-          if (it->Param2)
+          if (cmd.Param2)
           {
             for (auto& chan : PlayerState)
             {
-              chan.AddAttenuation(it->Param1);
+              chan.AddAttenuation(cmd.Param1);
             }
           }
           else
           {
-            dst.AddAttenuation(it->Param1);
+            dst.AddAttenuation(cmd.Param1);
           }
         }
       }
@@ -739,30 +727,19 @@ namespace Module::SQTracker
     const ModuleData::Ptr Data;
     std::array<ChannelState, AYM::TRACK_CHANNELS> PlayerState;
   };
-
-  class Factory : public AYM::Factory
-  {
-  public:
-    AYM::Chiptune::Ptr CreateChiptune(const Binary::Container& rawData,
-                                      Parameters::Container::Ptr properties) const override
-    {
-      AYM::PropertiesHelper props(*properties);
-      DataBuilder dataBuilder(props);
-      if (const auto container = Formats::Chiptune::SQTracker::ParseCompiled(rawData, dataBuilder))
-      {
-        props.SetSource(*container);
-        return MakePtr<AYM::TrackingChiptune<ModuleData, DataRenderer>>(dataBuilder.CaptureResult(),
-                                                                        std::move(properties));
-      }
-      else
-      {
-        return {};
-      }
-    }
-  };
-
-  Factory::Ptr CreateFactory()
-  {
-    return MakePtr<Factory>();
-  }
 }  // namespace Module::SQTracker
+
+namespace Module::AYM
+{
+  Chiptune::Ptr CreateSQTrackerChiptune(const Binary::Container& rawData, Parameters::Container::Ptr properties)
+  {
+    PropertiesHelper props(*properties);
+    SQTracker::DataBuilder dataBuilder(props);
+    if (const auto container = Formats::Chiptune::SQTracker::ParseCompiled(rawData, dataBuilder))
+    {
+      props.SetSource(*container);
+      return CreateTrackingChiptune<SQTracker::DataRenderer>(dataBuilder.CaptureResult(), std::move(properties));
+    }
+    return {};
+  }
+}  // namespace Module::AYM

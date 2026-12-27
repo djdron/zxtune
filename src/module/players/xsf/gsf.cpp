@@ -8,16 +8,17 @@
  *
  **/
 
-#include "module/players/xsf/gsf.h"
-
 #include "module/players/platforms.h"
+#include "module/players/properties_helper.h"
 #include "module/players/streaming.h"
+#include "module/players/xsf/all.h"
 #include "module/players/xsf/gsf_rom.h"
 #include "module/players/xsf/xsf.h"
 
-#include "binary/compression/zlib_container.h"
+#include "binary/compression/zlib.h"
+#include "core/plugins_parameters.h"
 #include "debug/log.h"
-#include "module/attributes.h"
+#include "parameters/tracking_helper.h"
 
 #include "contract.h"
 #include "make_ptr.h"
@@ -28,6 +29,7 @@
 #include <mgba/core/blip_buf.h>
 #include <mgba/core/core.h>
 #include <mgba/gba/core.h>
+#include <mgba/internal/gba/gba.h>
 
 #include <algorithm>
 
@@ -213,6 +215,17 @@ namespace Module::GSF
       Core->reset(Core);
     }
 
+    void SetChannelsMask(uint_t mask)
+    {
+      auto& audio = static_cast<GBA*>(Core->board)->audio;
+      audio.psg.forceDisableCh[0] = mask & 0x01;
+      audio.psg.forceDisableCh[1] = mask & 0x02;
+      audio.psg.forceDisableCh[2] = mask & 0x04;
+      audio.psg.forceDisableCh[3] = mask & 0x08;
+      audio.forceDisableChA = mask & 0x10;
+      audio.forceDisableChB = mask & 0x20;
+    }
+
     void RunFrame()
     {
       Core->runFrame(Core);
@@ -239,6 +252,11 @@ namespace Module::GSF
     void Reset()
     {
       Core.Reset();
+    }
+
+    void SetChannelsMask(uint_t mask)
+    {
+      Core.SetChannelsMask(mask);
     }
 
     Sound::Chunk Render(uint_t samples)
@@ -270,52 +288,71 @@ namespace Module::GSF
   class Renderer : public Module::Renderer
   {
   public:
-    Renderer(const ModuleData& data, uint_t samplerate)
+    Renderer(const ModuleData& data, Parameters::Accessor::Ptr params, uint_t samplerate)
       : Engine(MakePtr<GbaEngine>(data))
-      , State(MakePtr<TimedState>(data.Meta->Duration))
+      , Params(std::move(params))
+      , State(data.Meta->Duration)
       , SoundFrequency(samplerate)
     {
       Engine->SetFrequency(samplerate);
     }
 
-    Module::State::Ptr GetState() const override
+    Module::State GetState() const override
     {
-      return State;
+      return State.Get();
     }
 
     Sound::Chunk Render() override
     {
-      const auto avail = State->ConsumeUpTo(FRAME_DURATION);
+      ApplyParameters();
+      const auto avail = State.ConsumeUpTo(FRAME_DURATION);
       return Engine->Render(GetSamples(avail));
     }
 
     void Reset() override
     {
-      State->Reset();
-      Engine->Reset();
+      State.Reset();
+      ResetEngine();
     }
 
     void SetPosition(Time::AtMillisecond request) override
     {
-      if (request < State->At())
+      if (request < State.At())
       {
-        Engine->Reset();
+        ResetEngine();
       }
-      if (const auto toSkip = State->Seek(request))
+      if (const auto toSkip = State.Seek(request))
       {
         Engine->Skip(GetSamples(toSkip));
       }
     }
 
   private:
+    void ResetEngine()
+    {
+      Engine->Reset();
+      Params.Reset();
+    }
+
     uint_t GetSamples(Time::Microseconds period) const
     {
       return period.Get() * SoundFrequency / period.PER_SECOND;
     }
 
+    void ApplyParameters()
+    {
+      if (Params.IsChanged())
+      {
+        using namespace Parameters::ZXTune::Core;
+        const auto val = Parameters::GetInteger(*Params, CHANNELS_MASK, CHANNELS_MASK_DEFAULT);
+        Engine->SetChannelsMask(val);
+      }
+    }
+
   private:
     const GbaEngine::Ptr Engine;
-    const TimedState::Ptr State;
+    Parameters::TrackingHelper<Parameters::Accessor> Params;
+    TimedState State;
     uint_t SoundFrequency = 0;
   };
 
@@ -327,7 +364,7 @@ namespace Module::GSF
       , Properties(std::move(props))
     {}
 
-    Module::Information::Ptr GetModuleInformation() const override
+    Module::Information GetModuleInformation() const override
     {
       return CreateTimedInfo(Tune->Meta->Duration);
     }
@@ -337,18 +374,21 @@ namespace Module::GSF
       return Properties;
     }
 
-    Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr /*params*/) const override
+    Renderer::Ptr CreateRenderer(uint_t samplerate, Parameters::Accessor::Ptr params) const override
     {
-      return MakePtr<Renderer>(*Tune, samplerate);
+      return MakePtr<Renderer>(*Tune, std::move(params), samplerate);
     }
 
     static Ptr Create(ModuleData::Ptr tune, Parameters::Container::Ptr properties)
     {
+      PropertiesHelper props(*properties);
       if (tune->Meta)
       {
-        tune->Meta->Dump(*properties);
+        tune->Meta->Dump(props);
       }
-      properties->SetValue(ATTR_PLATFORM, Platforms::GAME_BOY_ADVANCE);
+      props.SetPlatform(Platforms::GAME_BOY_ADVANCE);
+      // as in M4GTracker
+      props.SetChannels({"PU1"s, "PU2"s, "WAV"s, "NZE"s, "A"s, "B"s});
       return MakePtr<Holder>(std::move(tune), std::move(properties));
     }
 
@@ -357,21 +397,26 @@ namespace Module::GSF
     const Parameters::Accessor::Ptr Properties;
   };
 
-  class ModuleDataBuilder
+  class ModuleDataBuilder : public XSF::MergeTarget
   {
   public:
-    void AddRom(Binary::View packedSection)
+    void AddProgramSection(Binary::Container::Ptr program) override
     {
-      Require(!!packedSection);
+      Require(program && Binary::View(*program));
       if (!Rom)
       {
         Rom = MakeRWPtr<GbaRom>();
       }
-      const auto unpackedSection = Binary::Compression::Zlib::Decompress(packedSection);
+      const auto unpackedSection = Binary::Compression::Zlib::Decompress(*program);
       GbaRom::Parse(*unpackedSection, *Rom);
     }
 
-    void AddMeta(const XSF::MetaInformation& meta)
+    void AddReservedSection(Binary::Container::Ptr /*reserved*/) override
+    {
+      // don't know anything about reserved section state
+    }
+
+    void AddMeta(const XSF::MetaInformation& meta) override
     {
       if (!Meta)
       {
@@ -395,78 +440,15 @@ namespace Module::GSF
     GbaRom::RWPtr Rom;
     XSF::MetaInformation::RWPtr Meta;
   };
-
-  class Factory : public XSF::Factory
-  {
-  public:
-    Holder::Ptr CreateSinglefileModule(const XSF::File& file, Parameters::Container::Ptr properties) const override
-    {
-      ModuleDataBuilder builder;
-      if (file.Meta)
-      {
-        builder.AddMeta(*file.Meta);
-      }
-      builder.AddRom(*file.PackedProgramSection);
-      // don't know anything about reserved section state
-      return Holder::Create(builder.CaptureResult(), std::move(properties));
-    }
-
-    Holder::Ptr CreateMultifileModule(const XSF::File& file, const XSF::FilesMap& additionalFiles,
-                                      Parameters::Container::Ptr properties) const override
-    {
-      ModuleDataBuilder builder;
-      MergeRom(file, additionalFiles, builder);
-      MergeMeta(file, additionalFiles, builder);
-      return Holder::Create(builder.CaptureResult(), std::move(properties));
-    }
-
-  private:
-    /* https://bitbucket.org/zxtune/zxtune/wiki/GSFFormat
-
-    Look at the official psf specs for lib loading order.  Multiple libs are
-    now supported.
-
-    */
-    static const uint_t MAX_LEVEL = 10;
-
-    static void MergeRom(const XSF::File& data, const XSF::FilesMap& additionalFiles, ModuleDataBuilder& dst,
-                         uint_t level = 1)
-    {
-      auto it = data.Dependencies.begin();
-      const auto lim = data.Dependencies.end();
-      if (it != lim && level < MAX_LEVEL)
-      {
-        MergeRom(additionalFiles.at(*it), additionalFiles, dst, level + 1);
-      }
-      dst.AddRom(*data.PackedProgramSection);
-      if (it != lim && level < MAX_LEVEL)
-      {
-        for (++it; it != lim; ++it)
-        {
-          MergeRom(additionalFiles.at(*it), additionalFiles, dst, level + 1);
-        }
-      }
-    }
-
-    static void MergeMeta(const XSF::File& data, const XSF::FilesMap& additionalFiles, ModuleDataBuilder& dst,
-                          uint_t level = 1)
-    {
-      if (level < MAX_LEVEL)
-      {
-        for (const auto& dep : data.Dependencies)
-        {
-          MergeMeta(additionalFiles.at(dep), additionalFiles, dst, level + 1);
-        }
-      }
-      if (data.Meta)
-      {
-        dst.AddMeta(*data.Meta);
-      }
-    }
-  };
-
-  XSF::Factory::Ptr CreateFactory()
-  {
-    return MakePtr<Factory>();
-  }
 }  // namespace Module::GSF
+
+namespace Module::XSF
+{
+  Holder::Ptr CreateGSFModule(const File& file, const FilesMap& additionalFiles, Parameters::Container::Ptr properties)
+  {
+    GSF::ModuleDataBuilder builder;
+    MergeProgramSectionsMultiLibrary(file, additionalFiles, builder);
+    MergeMeta(file, additionalFiles, builder);
+    return GSF::Holder::Create(builder.CaptureResult(), std::move(properties));
+  }
+}  // namespace Module::XSF

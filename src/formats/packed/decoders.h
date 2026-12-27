@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include "formats/packed.h"
+#include "formats/packed/decoder.h"
 
 namespace Formats::Packed
 {
@@ -30,8 +30,6 @@ namespace Formats::Packed
   Decoder::Ptr CreatePowerfullCodeDecreaser62Decoder();
   Decoder::Ptr CreateTRUSHDecoder();
   Decoder::Ptr CreateZXZipDecoder();
-  Decoder::Ptr CreateZipDecoder();
-  Decoder::Ptr CreateRarDecoder();
   Decoder::Ptr CreateGamePackerDecoder();
   Decoder::Ptr CreateGamePackerPlusDecoder();
   Decoder::Ptr CreateTurboLZDecoder();

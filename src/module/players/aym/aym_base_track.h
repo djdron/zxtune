@@ -79,11 +79,11 @@ namespace Module::AYM
 
     virtual ~DataRenderer() = default;
 
-    virtual void SynthesizeData(const TrackModelState& state, TrackBuilder& track) = 0;
+    virtual void SynthesizeData(const TrackState& state, TrackBuilder& track) = 0;
     virtual void Reset() = 0;
   };
 
-  DataIterator::Ptr CreateDataIterator(AYM::TrackParameters::Ptr trackParams, TrackStateIterator::Ptr iterator,
+  DataIterator::Ptr CreateDataIterator(AYM::TrackParameters::Ptr trackParams, Iterator::Ptr iterator,
                                        DataRenderer::Ptr renderer);
 
   template<class OrderListType, class SampleType, class OrnamentType>
@@ -112,21 +112,21 @@ namespace Module::AYM
 
     const PatternsSet& GetPatterns() const override
     {
-      return *Patterns;
+      return Patterns;
     }
 
     uint_t InitialTempo = 0;
     typename OrderListType::Ptr Order;
-    PatternsSet::Ptr Patterns;
+    PatternsSet Patterns;
     SparsedObjectsStorage<SampleType> Samples;
     SparsedObjectsStorage<OrnamentType> Ornaments;
   };
 
-  template<class ModuleData, class DataRenderer>
+  template<class DataPtr, class DataRenderer>
   class TrackingChiptune : public Chiptune
   {
   public:
-    TrackingChiptune(typename ModuleData::Ptr data, Parameters::Accessor::Ptr properties)
+    TrackingChiptune(DataPtr data, Parameters::Accessor::Ptr properties)
       : Data(std::move(data))
       , Properties(std::move(properties))
     {}
@@ -159,7 +159,13 @@ namespace Module::AYM
     }
 
   private:
-    const typename ModuleData::Ptr Data;
+    const DataPtr Data;
     const Parameters::Accessor::Ptr Properties;
   };
+
+  template<class DataRenderer, class DataPtr>
+  Chiptune::Ptr CreateTrackingChiptune(DataPtr data, Parameters::Accessor::Ptr properties)
+  {
+    return MakePtr<TrackingChiptune<DataPtr, DataRenderer>>(std::move(data), std::move(properties));
+  }
 }  // namespace Module::AYM

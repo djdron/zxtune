@@ -9,7 +9,7 @@
  **/
 
 #include "formats/chiptune/aym/protracker3_detail.h"
-#include "formats/chiptune/container.h"
+#include "formats/chiptune/common/container.h"
 
 #include "binary/format_factories.h"
 #include "debug/log.h"
@@ -940,11 +940,6 @@ namespace Formats::Chiptune
         return Formats::Chiptune::ProTracker3::Parse(rawData, stub);
       }
 
-      Formats::Chiptune::Container::Ptr Parse(const Binary::Container& data, Builder& target) const override
-      {
-        return Formats::Chiptune::ProTracker3::Parse(data, target);
-      }
-
     private:
       const Binary::Format::Ptr Format;
     };
@@ -967,9 +962,9 @@ namespace Formats::Chiptune
         format.ParsePositions(statistic);
         Indices usedPatterns = statistic.GetUsedPatterns();
         const uint_t mode = statistic.GetMode();
-        if (mode != SINGLE_AY_MODE && !AddTSPatterns(mode, usedPatterns))
+        if (mode != SINGLE_AY_MODE && AddTSPatterns(mode, usedPatterns))
         {
-          target.SetMode(SINGLE_AY_MODE);
+          target.SetMode(mode);
         }
         format.ParsePatterns(usedPatterns, statistic);
         const Indices& usedSamples = statistic.GetUsedSamples();

@@ -18,8 +18,8 @@
 #include "make_ptr.h"
 #include "string_view.h"
 
+#include <algorithm>
 #include <array>
-#include <atomic>
 #include <limits>
 #include <vector>
 
@@ -35,10 +35,24 @@ namespace Binary
       : Offset(offset)
       , MinSize(std::max(minSize, mtx.size() + offset))
       , MinScanStep(minScanStep)
-      , Pat(std::move(mtx))
-      , PatRBegin(&Pat.back())
-      , PatREnd(&Pat.front() - 1)
-    {}
+      , PatSize(mtx.size())
+    {
+      // Rows accepting every byte ('?' wildcards) never terminate the backward walk, yet dominate
+      // wildcard-heavy patterns - Global Tracker v1.x has 288 such of 301 rows, and the full 77KB
+      // matrix misses L1. Keep only matchable rows, highest pattern position first so the walk
+      // still runs backwards, with Deltas giving how far back each row's data byte sits.
+      Rows.reserve(PatSize);
+      Deltas.reserve(PatSize);
+      for (auto pos = PatSize; pos-- > 0;)
+      {
+        const auto& row = mtx[pos];
+        if (std::any_of(row.begin(), row.end(), [](auto shift) { return shift != 0; }))
+        {
+          Rows.push_back(row);
+          Deltas.push_back(PatSize - 1 - pos);
+        }
+      }
+    }
 
     bool Match(View data) const override
     {
@@ -46,7 +60,7 @@ namespace Binary
       {
         return false;
       }
-      const std::size_t endOfPat = Offset + Pat.size();
+      const auto endOfPat = Offset + PatSize;
       const uint8_t* typedDataLast = static_cast<const uint8_t*>(data.Start()) + endOfPat - 1;
       return 0 == SearchBackward(typedDataLast);
     }
@@ -59,7 +73,7 @@ namespace Binary
         return size;
       }
       const auto* const typedData = static_cast<const uint8_t*>(data.Start());
-      const std::size_t endOfPat = Offset + Pat.size();
+      const auto endOfPat = Offset + PatSize;
       const uint8_t* const scanStart = typedData + endOfPat - 1;
       const uint8_t* const scanStop = typedData + size;
       const std::size_t firstMatch = SearchBackward(scanStart);
@@ -137,16 +151,9 @@ namespace Binary
   private:
     std::size_t SearchBackward(const uint8_t* data) const
     {
-      const auto* it = PatRBegin;
-      if (const std::size_t offset = (*it)[*data])
+      for (auto idx = std::size_t{}, count = Rows.size(); idx != count; ++idx)
       {
-        return offset;
-      }
-      --it;
-      --data;
-      for (; it != PatREnd; --it, --data)
-      {
-        if (const std::size_t offset = (*it)[*data])
+        if (const auto offset = Rows[idx][*(data - Deltas[idx])])
         {
           return offset;
         }
@@ -158,9 +165,10 @@ namespace Binary
     const std::size_t Offset;
     const std::size_t MinSize;
     const std::size_t MinScanStep;
-    const PatternMatrix Pat;
-    const PatternRow* const PatRBegin;
-    const PatternRow* const PatREnd;
+    // full pattern length - Rows is compacted, but the window and compared bytes address its end
+    const std::size_t PatSize;
+    PatternMatrix Rows;
+    std::vector<std::size_t> Deltas;
   };
 
   class ExactFormat : public FormatDetails
@@ -231,158 +239,24 @@ namespace Binary
     const PatternMatrix Pattern;
   };
 
-  class DelayedScanningFuzzyFormat : public FormatDetails
-  {
-  public:
-    DelayedScanningFuzzyFormat(FormatDSL::StaticPattern pattern, std::size_t startOffset, std::size_t minSize)
-      : StartOffset(startOffset)
-      , MinSize(std::max(minSize, pattern.GetSize() + startOffset))
-      , Pattern(std::move(pattern))
-    {}
-
-    bool Match(View data) const override
-    {
-      if (data.Size() < MinSize)
-      {
-        return false;
-      }
-      const auto pat = Pattern.Use();
-      if (const Format* ref = DelegateRef)
-      {
-        return ref->Match(data);
-      }
-      else
-      {
-        return pat->Match(data.SubView(StartOffset).As<uint8_t>());
-      }
-    }
-
-    std::size_t NextMatchOffset(View data) const override
-    {
-      const std::size_t size = data.Size();
-      if (size < MinSize)
-      {
-        return size;
-      }
-      const auto pat = Pattern.Use();
-      if (const Format* ref = DelegateRef)
-      {
-        return ref->NextMatchOffset(data);
-      }
-      else
-      {
-        auto delegate = FuzzyFormat::Create(*pat, StartOffset, MinSize);
-        if (DelegateRef.compare_exchange_strong(ref, delegate.get()))
-        {
-          Delegate = std::move(delegate);
-          ref = Delegate.get();
-          Pattern.Release();
-        }
-        return ref->NextMatchOffset(data);
-      }
-    }
-
-    std::size_t GetMinSize() const override
-    {
-      return MinSize;
-    }
-
-  private:
-    class RefcountedPattern
-    {
-    public:
-      explicit RefcountedPattern(FormatDSL::StaticPattern&& rh)
-        : Object(std::move(rh))
-        , Refcount(1)
-      {}
-
-      void Release()
-      {
-        static uint_t UNUSED = 0;
-        constexpr const uint_t RELEASED = 0x80000000;
-        if (1 == Refcount.fetch_sub(1) && Refcount.compare_exchange_strong(UNUSED, RELEASED))
-        {
-          Object = FormatDSL::StaticPattern({});
-        }
-      }
-
-      class Ptr
-      {
-      public:
-        explicit Ptr(RefcountedPattern* ref)
-          : Ref(ref)
-        {
-          Ref->Acquire();
-        }
-
-        ~Ptr()
-        {
-          Ref->Release();
-        }
-
-        FormatDSL::StaticPattern* operator->() const
-        {
-          return &Ref->Object;
-        }
-
-        FormatDSL::StaticPattern& operator*() const
-        {
-          return Ref->Object;
-        }
-
-      private:
-        RefcountedPattern* const Ref;
-      };
-
-      Ptr Use()
-      {
-        return Ptr(this);
-      }
-
-    private:
-      friend class Ptr;
-
-      void Acquire()
-      {
-        ++Refcount;
-      }
-
-    private:
-      mutable FormatDSL::StaticPattern Object;
-      mutable std::atomic<uint_t> Refcount;
-    };
-
-  private:
-    const std::size_t StartOffset;
-    const std::size_t MinSize;
-    mutable RefcountedPattern Pattern;
-    mutable Format::Ptr Delegate;
-    mutable std::atomic<const Format*> DelegateRef{};
-  };
-
-  Format::Ptr CreateScanningFormatFromPredicates(const FormatDSL::Expression& expr, std::size_t minSize)
+  ScanningFormat::Ptr CreateScanningFormatFromPredicates(const FormatDSL::Expression& expr, std::size_t minSize)
   {
     FormatDSL::StaticPattern pattern(expr.Predicates());
     const std::size_t startOffset = expr.StartOffset();
-    if (Format::Ptr exact = ExactFormat::TryCreate(pattern, startOffset, minSize))
+    if (auto exact = ExactFormat::TryCreate(pattern, startOffset, minSize))
     {
       return exact;
     }
     else
     {
-      return MakePtr<DelayedScanningFuzzyFormat>(std::move(pattern), startOffset, minSize);
+      return FuzzyFormat::Create(pattern, startOffset, minSize);
     }
   }
 }  // namespace Binary
 
 namespace Binary
 {
-  Format::Ptr CreateFormat(StringView pattern)
-  {
-    return CreateFormat(pattern, 0);
-  }
-
-  Format::Ptr CreateFormat(StringView pattern, std::size_t minSize)
+  ScanningFormat::Ptr CreateScanningFormat(StringView pattern, std::size_t minSize)
   {
     const auto expr = FormatDSL::Expression::Parse(pattern);
     return CreateScanningFormatFromPredicates(*expr, minSize);

@@ -223,6 +223,7 @@ Adds decoding support for various audio formats.
 # Changelog:
 
 ## 0.0.11
+- [+] macOS x64 platform support
 - [+] latest foobar2000 SDK used (2026-12-03)
 - [*] Windows: foobar2000 v2.0 or newer is required
 

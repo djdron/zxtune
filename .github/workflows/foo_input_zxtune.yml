@@ -216,6 +216,10 @@ jobs:
     needs: [windows, macos-universal]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: apps/foo_input_zxtune/dist
+
       - uses: actions/download-artifact@v8
         with:
           path: in
@@ -224,6 +228,7 @@ jobs:
       - name: Pack component
         run: |
           mkdir -p out/x64 out/arm64ec out/mac
+          cp README.md apps/foo_input_zxtune/dist/*.txt out
           cp in/foo_input_zxtune-windows-x86/*.dll out
           cp in/foo_input_zxtune-windows-x64/*.dll out/x64
           cp in/foo_input_zxtune-windows-arm64ec/*.dll out/arm64ec

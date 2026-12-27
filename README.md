@@ -33,6 +33,7 @@ Adds decoding support for various audio formats.
     - Global Tracker v1.xx (GTR)
     - Pro Sound Creator v1.xx (PSC)
     - Pro Sound Maker (PSM)
+    - Pro Tracker v1.x/2.x/3.x (PT1/PT2/PT3)
     - Sound Master v0.xx/1.xx-2.xx (AS0/ASC)
     - Sound Tracker Pro compiled (STP)
     - Sound Tracker v1.x compiled/uncompiled (STC/ST1)
@@ -53,14 +54,22 @@ Adds decoding support for various audio formats.
 
     PC
     - Asylum Music Format v1.0 (AMF)
+    - Chuck Biscuits / Black Artist (CBA)
+    - Composer 667 (667)
     - Composer 669/UNIS 669 (669)
+    - Composer 670 (C67)
+    - Davey W Taylor's FM Tracker (FMT)
+    - Digital Sound Interface Kit RIFF (DSM)
     - Digitrakker (MDL)
+    - Disorder Tracker 2 (PLM)
     - DSMI Advanced Module Format (AMF)
+    - EasyTrax (ETX)
     - Epic MegaGames MASI (PSM)
+    - Extreme's Tracker (AMS)
     - Farandole Composer (FAR)
     - Fast Tracker II (XM)
-    - FMOD Sound Banks (FSB)
     - Funktracker (FNK)
+    - Galaxy Sound System (J2B)
     - Generic Digital Music (GDM)
     - His Master's Noise (MOD)
     - Hively Tracker (HVL)
@@ -68,6 +77,7 @@ Adds decoding support for various audio formats.
     - Impulse Tracker (IT)
     - Liquid Tracker (LIQ)
     - Liquid Tracker NO (LIQ)
+    - Mad Tracker 2.xx (MT2)
     - Multitracker (MTM)
     - Poly Tracker (PTM)
     - Real Tracker (RTM)
@@ -76,13 +86,19 @@ Adds decoding support for various audio formats.
     - Slamtilt (STIM)
     - STMIK 0.2 (STX)
     - Ultra Tracker (ULT)
+    - Un4seen MO3 (MO3)
+    - Velvet Studio (AMS)
     - Viruz II Synthesizer (V2M)
     - X-Tracker (DMF)
 
     Amiga
     - Abyss' Highest eXperience (AHX)
+    - ChipTracker (KRIS)
     - DIGI Booster (DBM)
     - DigiBooster Pro (DBM)
+    - Face The Music (FTM)
+    - Future Composer 1.0-1.4 (FC)
+    - Game Music Creator (GMC)
     - Images Music System (IMS)
     - MED 1.12/2.00/2.10 (MED)
     - OctaMED (MED)
@@ -90,11 +106,14 @@ Adds decoding support for various audio formats.
     - Protracker 3 (PT36)
     - Protracker Studio (PSM)
     - Protracker/Compatible (MOD)
+    - PumaTracker (PUMA)
     - Quadra Composer (EMOD)
     - SoundFX v1.3/2.0 (SFX)
     - Soundtracker 2.6/Ice Tracker (MTN)
+    - Soundtracker Pro II (STP)
     - Soundtracker/Compatible (MOD)
     - Startrekker (MOD)
+    - Symphonie (SYMMOD)
 
     Atari
     - Digital Tracker (DTM)
@@ -103,6 +122,7 @@ Adds decoding support for various audio formats.
 
     Acorn
     - Desktop Tracker (DTT)
+    - Digital Symphony (DSYM)
 
   - ### YM2203/TURBOFM
     Registers dumps
@@ -125,6 +145,7 @@ Adds decoding support for various audio formats.
 
   - ### Nintendo DS
     - Nintendo DS Sound Format (2SF)
+    - Nitro Composer Sound Format (NCSF)
 
   - ### Nintendo Ultra64
     - Nintendo Ultra64 Sound Format (USF)
@@ -148,6 +169,7 @@ Adds decoding support for various audio formats.
     - GameBoy Advance Sound Format (GSF)
 
   - ### ATARI
+    - Raster Music Tracker (RMT)
     - Slight Atari Player (SAP)
 
   - ### TURBOGRAFX
@@ -156,10 +178,11 @@ Adds decoding support for various audio formats.
   - ### MULTIDEVICE
     - Genesis YM2612 (GYM)
     - MultiTrackContainer (MTC)
+    - Sound 98 (S98)
     - Video Game Music (VGM)
 
   - ### MSX HOME COMPUTER
-    - Konami Sound System (KSS)
+    - Konami Sound System (KSS/KSSX)
 
 - ## CONTAINER FORMATS
   - ### Packers
@@ -196,3 +219,23 @@ Adds decoding support for various audio formats.
     - SNA
     - SZX
     - Z80
+
+# Changelog:
+
+## 0.0.11
+- [+] latest foobar2000 SDK used (2026-12-03)
+- [*] Windows: foobar2000 v2.0 or newer is required
+
+All features from upstream included:
+
+Rev5112 from 02.10.2026
+- [*] Speedup raw scaner
+
+Rev5110 from 22.09.2026
+- [+] Supported 667, CBA, ETX, FC, FTM, GMC, KRIS and PUMA formats playback (since 0.0.10)
+- [*] Fixed playback, hanging and crashes for 2SF, USF and SSF/DSF files
+- [*] Fixed crash on TFE modules with empty patterns
+- [*] Fixed duration of corrupted SPC tracks
+- [*] Improved support of TeleDisk images
+
+Previous versions: https://www.foobar2000.org/components/view/foo_input_zxtune/releases

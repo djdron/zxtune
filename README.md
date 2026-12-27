@@ -241,6 +241,7 @@ Use "Reload info from file(s)" for already added tracks after changing default d
 - [*] Windows: foobar2000 v2.0 or newer is required
 - [*] Fixed opening of .mtn and .pt36 files
 - [*] Fixed opening of .minipsf, .minipsf2, .miniusf, .minigsf, .mini2sf, .minincsf, .minissf and .minidsf files
+- [*] Fixed loading of additional files (.psflib, .gsflib, .2sflib etc.)
 
 All features from upstream included:
 

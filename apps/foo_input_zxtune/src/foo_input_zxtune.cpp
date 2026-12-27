@@ -172,7 +172,7 @@ class FoobarFilesSource : public Module::AdditionalFilesSource
 public:
 	FoobarFilesSource(abort_callback& _abort, const std::string& _file_path) : m_abort(_abort), file_dir(_file_path.c_str())
 	{
-		file_dir.truncate_to_parent_path();
+		file_dir.truncate(file_dir.scan_filename()); //keep trailing separator
 	}
 	virtual Binary::Container::Ptr Get(StringView _name) const override
 	{

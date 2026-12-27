@@ -240,6 +240,7 @@ Use "Reload info from file(s)" for already added tracks after changing default d
 - [+] latest foobar2000 SDK used (2026-12-03)
 - [*] Windows: foobar2000 v2.0 or newer is required
 - [*] Fixed opening of .mtn and .pt36 files
+- [*] Fixed opening of .minipsf, .minipsf2, .miniusf, .minigsf, .mini2sf, .minincsf, .minissf and .minidsf files
 
 All features from upstream included:
 

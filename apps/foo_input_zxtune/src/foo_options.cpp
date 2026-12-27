@@ -57,8 +57,46 @@ static advconfig_checkbox_factory cfg_interpolation("High quality sample interpo
 static const GUID guid_aym = { 0x26c74acd, 0x0467, 0x42d3, { 0xb2, 0x47, 0x65, 0x15, 0xa5, 0x32, 0xbb, 0x70 } };
 static advconfig_branch_factory branch_aym("AY/YM", guid_aym, guid_zxtune, 5);
 
-static const GUID guid_aym_clock = { 0x51ef1558, 0xc969, 0x411f, { 0x8c, 0xb1, 0x62, 0x88, 0x2c, 0x71, 0x8f, 0x9c } };
-static advconfig_integer_factory cfg_aym_clock("Clock rate in Hz (Pentagon 1750000, ZX Spectrum 1773400, Atari ST 2000000, Amstrad CPC 1000000)", "foo_input_zxtune.aym.clock_rate", guid_aym_clock, guid_aym, 0, Core::AYM::CLOCKRATE_DEFAULT, Core::AYM::CLOCKRATE_MIN, Core::AYM::CLOCKRATE_MAX, restart);
+static const GUID guid_aym_clock = { 0x0158a710, 0xfe2a, 0x4346, { 0xaa, 0xc5, 0xca, 0xb9, 0x8a, 0x36, 0x9a, 0x8e } };
+static advconfig_branch_factory branch_aym_clock("Clock rate", guid_aym_clock, guid_aym, 0);
+
+static const GUID guid_aym_clock_pentagon = { 0xe74f45b4, 0x3d4f, 0x467d, { 0xbc, 0x87, 0xec, 0xb1, 0xb1, 0x7f, 0x86, 0xeb } };
+static advconfig_radio_factory cfg_aym_clock_pentagon("Pentagon (1.75 MHz)", "foo_input_zxtune.aym.clock_rate.pentagon", guid_aym_clock_pentagon, guid_aym_clock, 0, 1750000 == Core::AYM::CLOCKRATE_DEFAULT, restart);
+
+static const GUID guid_aym_clock_spectrum = { 0xc85734a3, 0x9071, 0x4bab, { 0xb2, 0xd0, 0x0b, 0x9e, 0xec, 0x6f, 0x11, 0x88 } };
+static advconfig_radio_factory cfg_aym_clock_spectrum("ZX Spectrum (1.7734 MHz)", "foo_input_zxtune.aym.clock_rate.spectrum", guid_aym_clock_spectrum, guid_aym_clock, 1, 1773400 == Core::AYM::CLOCKRATE_DEFAULT, restart);
+
+static const GUID guid_aym_clock_atari_st = { 0xad05f8fa, 0xe5ba, 0x4bad, { 0x93, 0xbb, 0x5a, 0xcb, 0xc0, 0x31, 0x36, 0x27 } };
+static advconfig_radio_factory cfg_aym_clock_atari_st("Atari ST (2 MHz)", "foo_input_zxtune.aym.clock_rate.atari_st", guid_aym_clock_atari_st, guid_aym_clock, 2, 2000000 == Core::AYM::CLOCKRATE_DEFAULT, restart);
+
+static const GUID guid_aym_clock_cpc = { 0xb2b6412a, 0x684f, 0x47da, { 0xb3, 0x5f, 0x11, 0xe9, 0x1a, 0xce, 0x4c, 0x60 } };
+static advconfig_radio_factory cfg_aym_clock_cpc("Amstrad CPC (1 MHz)", "foo_input_zxtune.aym.clock_rate.cpc", guid_aym_clock_cpc, guid_aym_clock, 3, 1000000 == Core::AYM::CLOCKRATE_DEFAULT, restart);
+
+static const GUID guid_aym_clock_taganrog = { 0x838e8fd1, 0xad26, 0x4e75, { 0x95, 0x64, 0xbf, 0x68, 0xba, 0x2b, 0x6c, 0x2f } };
+static advconfig_radio_factory cfg_aym_clock_taganrog("Taganrog (3.5 MHz)", "foo_input_zxtune.aym.clock_rate.taganrog", guid_aym_clock_taganrog, guid_aym_clock, 4, 3500000 == Core::AYM::CLOCKRATE_DEFAULT, restart);
+
+static const GUID guid_aym_clock_custom = { 0x8e71a265, 0x137c, 0x4c83, { 0x82, 0xb9, 0x39, 0xbd, 0xa2, 0x35, 0x8d, 0xe8 } };
+static advconfig_radio_factory cfg_aym_clock_custom("Custom", "foo_input_zxtune.aym.clock_rate.custom", guid_aym_clock_custom, guid_aym_clock, 5, false, restart);
+
+static const GUID guid_aym_clock_value = { 0x5b28f6d7, 0x435f, 0x44e7, { 0x82, 0xd4, 0x88, 0x96, 0x7b, 0xb5, 0x4b, 0xac } };
+static advconfig_integer_factory cfg_aym_clock_value("Custom value (Hz)", "foo_input_zxtune.aym.clock_rate.custom_value", guid_aym_clock_value, guid_aym_clock, 6, Core::AYM::CLOCKRATE_DEFAULT, Core::AYM::CLOCKRATE_MIN, Core::AYM::CLOCKRATE_MAX, restart);
+
+static Parameters::IntType Get_aym_clock()
+{
+	if(cfg_aym_clock_pentagon.get())
+		return 1750000;
+	if(cfg_aym_clock_spectrum.get())
+		return 1773400;
+	if(cfg_aym_clock_atari_st.get())
+		return 2000000;
+	if(cfg_aym_clock_cpc.get())
+		return 1000000;
+	if(cfg_aym_clock_taganrog.get())
+		return 3500000;
+	if(cfg_aym_clock_custom.get())
+		return cfg_aym_clock_value.get();
+	return Core::AYM::CLOCKRATE_DEFAULT;
+}
 
 static const GUID guid_aym_type = { 0x25a17609, 0xd3e7, 0x46d9, { 0xa5, 0xfc, 0x52, 0x00, 0x97, 0x3a, 0x3a, 0x61 } };
 static advconfig_branch_factory branch_aym_type("Chip type", guid_aym_type, guid_aym, 1);
@@ -177,7 +215,7 @@ static const GUID guid_saa = { 0x417d2572, 0x8536, 0x4773, { 0x87, 0x45, 0xd2, 0
 static advconfig_branch_factory branch_saa("SAA1099", guid_saa, guid_zxtune, 7);
 
 static const GUID guid_saa_clock = { 0x4dd62391, 0xdcf3, 0x4ee8, { 0xa3, 0x5c, 0xad, 0xf1, 0xbb, 0xd9, 0x51, 0xdc } };
-static advconfig_integer_factory cfg_saa_clock("Clock rate in Hz", "foo_input_zxtune.saa.clock_rate", guid_saa_clock, guid_saa, 0, Core::SAA::CLOCKRATE_DEFAULT, Core::SAA::CLOCKRATE_MIN, Core::SAA::CLOCKRATE_MAX, restart);
+static advconfig_integer_factory cfg_saa_clock("Clock rate (Hz)", "foo_input_zxtune.saa.clock_rate", guid_saa_clock, guid_saa, 0, Core::SAA::CLOCKRATE_DEFAULT, Core::SAA::CLOCKRATE_MIN, Core::SAA::CLOCKRATE_MAX, restart);
 
 static const GUID guid_saa_interp = { 0xb68ac5c0, 0xecab, 0x4588, { 0x97, 0xa8, 0x48, 0xef, 0x77, 0x1b, 0x3c, 0x12 } };
 static advconfig_branch_factory branch_saa_interp("Interpolation", guid_saa_interp, guid_saa, 1);
@@ -240,7 +278,7 @@ void GetPlaybackOptions(Parameters::Visitor& visitor)
 	Set(Sound::FADEIN, cfg_fadein.get());
 	Set(Sound::FADEOUT, cfg_fadeout.get());
 	Set(Core::DAC::INTERPOLATION, cfg_interpolation.get() ? Core::DAC::INTERPOLATION_YES : Core::DAC::INTERPOLATION_NO);
-	Set(Core::AYM::CLOCKRATE, cfg_aym_clock.get());
+	Set(Core::AYM::CLOCKRATE, Get_aym_clock());
 	Set(Core::AYM::TYPE, Get_aym_type());
 	Set(Core::AYM::LAYOUT, Get_aym_layout());
 	Set(Core::AYM::INTERPOLATION, Get_aym_interp());

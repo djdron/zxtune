@@ -1,0 +1,259 @@
+// Minimal XMPlay replacement: opens and plays files using the plugin, prints everything the plugin returns
+// usage: xmp_host <plugin.dll> <min count of played files> <files...>
+
+#define NOMINMAX
+#include <xmpin.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+struct File
+{
+	std::string name;
+	std::vector<char> data;
+	size_t pos;
+};
+static File* F(XMPFILE file) { return static_cast<File*>(file); }
+
+static int allocated = 0; // memory blocks and files
+static int failures = 0;
+static float track_length = 0.f;
+
+#define CHECK(c) do { if(!(c)) { ++failures; printf("CHECK FAILED: %s\n", #c); } } while(0)
+
+static void* WINAPI Alloc(DWORD len) { ++allocated; return malloc(len); }
+static void WINAPI Free(void* mem) { --allocated; free(mem); }
+static DWORD WINAPI GetVersion_() { return 0x04020000; }
+static char* WINAPI FormatInfoText(char* buf, const char* name, const char* value)
+{
+	return buf + sprintf(buf, "%s\t%s\r", name ? name : "", value);
+}
+
+static XMPFILE WINAPI Open(const char* name)
+{
+	FILE* f = fopen(name, "rb");
+	if(!f)
+		return NULL;
+	File* file = new File{name, {}, 0};
+	char buf[65536];
+	while(size_t got = fread(buf, 1, sizeof(buf), f))
+		file->data.insert(file->data.end(), buf, buf + got);
+	fclose(f);
+	++allocated;
+	return file;
+}
+static void WINAPI Close(XMPFILE file) { --allocated; delete F(file); }
+static DWORD WINAPI GetType(XMPFILE) { return XMPFILE_TYPE_FILE; }
+static DWORD WINAPI GetSize(XMPFILE file) { return F(file)->data.size(); }
+static const char* WINAPI GetFilename(XMPFILE file) { return F(file)->name.c_str(); }
+static DWORD WINAPI Read(XMPFILE file, void* buf, DWORD len)
+{
+	File* f = F(file);
+	len = std::min<size_t>(len, f->data.size() - f->pos);
+	memcpy(buf, f->data.data() + f->pos, len);
+	f->pos += len;
+	return len;
+}
+static BOOL WINAPI Seek(XMPFILE file, DWORD pos)
+{
+	if(pos > F(file)->data.size())
+		return FALSE;
+	F(file)->pos = pos;
+	return TRUE;
+}
+
+static void WINAPI SetLength(float length, BOOL) { track_length = length; }
+static BOOL WINAPI UpdateTitle(const char*) { return TRUE; }
+
+static XMPFUNC_IN func_in;
+static XMPFUNC_MISC func_misc;
+static XMPFUNC_FILE func_file;
+static XMPFUNC_TEXT func_text;
+
+static void* WINAPI GetFace(DWORD face)
+{
+	switch(face)
+	{
+	case XMPFUNC_IN_FACE: return &func_in;
+	case XMPFUNC_MISC_FACE: return &func_misc;
+	case XMPFUNC_FILE_FACE: return &func_file;
+	case XMPFUNC_TEXT_FACE: return &func_text;
+	}
+	return NULL;
+}
+
+// tags are pairs of null-terminated names and values, terminated by null
+static const char* PrintTags(const char* tags)
+{
+	while(*tags)
+	{
+		const char* value = tags + strlen(tags) + 1;
+		printf("|%s=%s", tags, value);
+		CHECK(*value);
+		tags = value + strlen(value) + 1;
+	}
+	return tags + 1;
+}
+
+static void PrintText(const char* title, std::string text)
+{
+	std::replace(text.begin(), text.end(), '\r', '~');
+	std::replace(text.begin(), text.end(), '\n', '~');
+	std::replace(text.begin(), text.end(), '\t', ' ');
+	printf("  %s: %s\n", title, text.c_str());
+}
+
+struct Played
+{
+	unsigned long long hash = 1469598103934665603ull;
+	size_t samples = 0;
+	float peak = 0.f;
+};
+static bool Play(XMPIN* plugin, double seconds, Played& res)
+{
+	float buf[2*1000];
+	size_t rest = size_t(seconds*44100);
+	while(rest)
+	{
+		const DWORD count = 2*std::min<size_t>(rest, 1000);
+		const DWORD got = plugin->Process(buf, count);
+		CHECK(got <= count);
+		for(DWORD i = 0; i < got; ++i)
+		{
+			res.hash = (res.hash ^ (unsigned short)lrint(buf[i]*32768)) * 1099511628211ull;
+			res.peak = std::max(res.peak, std::fabs(buf[i]));
+		}
+		res.samples += got/2;
+		rest -= got/2;
+		if(got < count)
+			return false;
+	}
+	return true;
+}
+
+static bool Test(XMPIN* plugin, const char* name)
+{
+	XMPFILE file = Open(name);
+	if(!file)
+	{
+		CHECK(!"file exists");
+		return false;
+	}
+	printf("%s|ours=%d", name, plugin->CheckFile(name, file));
+	Seek(file, 0);
+
+	float* lengths = NULL;
+	char* tags = NULL;
+	const DWORD subsongs = plugin->GetFileInfo(name, file, &lengths, &tags);
+	printf("|subsongs=%u\n", (unsigned)subsongs);
+	if(subsongs)
+	{
+		CHECK(lengths && tags);
+		const char* t = tags;
+		for(DWORD i = 0; i < subsongs; ++i)
+		{
+			printf(" #%u len=%.3f", (unsigned)i + 1, lengths[i]);
+			t = PrintTags(t);
+			printf("\n");
+		}
+		Free(lengths);
+		Free(tags);
+	}
+	Seek(file, 0);
+	const DWORD opened = plugin->Open(name, file);
+	Close(file); // the plugin should not use it anymore
+	CHECK(opened == (subsongs ? 2 : 0));
+	if(!opened)
+		return false;
+
+	XMPFORMAT format = {};
+	plugin->SetFormat(&format);
+	CHECK(format.rate == 44100 && format.chan == 2);
+	float total = 0;
+	CHECK(plugin->GetSubSongs(&total) == subsongs);
+
+	bool sound = false;
+	std::vector<char> buf(40000);
+	for(DWORD i = 0; i < subsongs; ++i)
+	{
+		if(i)
+			CHECK(plugin->SetPosition(XMPIN_POS_SUBSONG | i) == 0.0);
+		const float length = track_length;
+		Played played;
+		Play(plugin, 8, played);
+		CHECK(plugin->SetPosition(DWORD(length*1000/2)) >= 0.0);
+		Play(plugin, 2, played);
+		CHECK(plugin->SetPosition(0) == 0.0);
+		Play(plugin, 1, played);
+		printf(" >%u len=%.3f %u peak=%.3f %016llx\n", (unsigned)i + 1, length, (unsigned)played.samples, played.peak, played.hash);
+		sound |= played.peak > 0;
+
+		char* tags = plugin->GetTags();
+		CHECK(tags);
+		Free(tags);
+		if(i < 2)
+		{
+			plugin->GetInfoText(&buf[0], NULL);
+			PrintText("info", &buf[0]);
+			plugin->GetGeneralInfo(&buf[0]);
+			PrintText("general", &buf[0]);
+			buf[0] = 0;
+			plugin->GetMessage(&buf[0]);
+			PrintText("message", &buf[0]);
+		}
+	}
+	CHECK(plugin->SetPosition(XMPIN_POS_SUBSONG | subsongs) < 0.0);
+	plugin->Close();
+	return sound;
+}
+
+int main(int argc, char* argv[])
+{
+	if(argc < 3)
+		return 2;
+	func_in.SetLength = &SetLength;
+	func_in.UpdateTitle = &UpdateTitle;
+	func_misc.GetVersion = &GetVersion_;
+	func_misc.Alloc = &Alloc;
+	func_misc.Free = &Free;
+	func_misc.FormatInfoText = &FormatInfoText;
+	func_file.Open = &Open;
+	func_file.Close = &Close;
+	func_file.GetType = &GetType;
+	func_file.GetSize = &GetSize;
+	func_file.GetFilename = &GetFilename;
+	func_file.Read = &Read;
+	func_file.Seek = &Seek;
+
+	HMODULE dll = LoadLibraryA(argv[1]);
+	if(!dll)
+	{
+		printf("Unable to load %s, error %u\n", argv[1], (unsigned)GetLastError());
+		return 2;
+	}
+	typedef XMPIN* (WINAPI *GetInterfaceFunc)(DWORD face, InterfaceProc faceproc);
+	const GetInterfaceFunc get_interface = (GetInterfaceFunc)GetProcAddress(dll, "XMPIN_GetInterface");
+	XMPIN* plugin = get_interface ? get_interface(XMPIN_FACE, &GetFace) : NULL;
+	if(!plugin)
+	{
+		printf("Unable to get plugin interface\n");
+		return 2;
+	}
+	printf("%s: %s: %s\n", plugin->name, plugin->exts, plugin->exts + strlen(plugin->exts) + 1);
+
+	const int min_played = atoi(argv[2]);
+	int played = 0;
+	for(int i = 3; i < argc; ++i)
+	{
+		played += Test(plugin, argv[i]);
+		fflush(stdout);
+	}
+	CHECK(!allocated);
+	printf("%d files, %d played, %d failures\n", argc - 3, played, failures);
+	return failures || played < min_played ? 1 : 0;
+}

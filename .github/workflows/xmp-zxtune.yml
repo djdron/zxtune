@@ -1,0 +1,89 @@
+name: xmp-zxtune
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # the link always points to the latest SDK, so update the checksum when it's changed
+  SDK_SHA256: 52f7a6f221421b3fd457533d9bc0a8603895b187456b870bab680c32ab436970
+
+jobs:
+  # XMPlay is 32-bit only
+  windows:
+    name: XMPlay Windows x86
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: downloads
+          key: xmplay-sdk-${{ env.SDK_SHA256 }}
+
+      - name: Get XMPlay SDK
+        run: |
+          mkdir -p downloads
+          [ -f downloads/xmp-sdk.zip ] || curl -fsSL --retry 3 -o downloads/xmp-sdk.zip "https://www.un4seen.com/files/xmp-sdk.zip"
+          echo "$SDK_SHA256 *downloads/xmp-sdk.zip" | sha256sum -c - 2>&1 | tee sdk.log
+          [ "${PIPESTATUS[1]}" = 0 ] || { echo "error: $(sha256sum downloads/xmp-sdk.zip)" | tee -a sdk.log; exit 1; }
+          7z x -y -osdk downloads/xmp-sdk.zip > /dev/null
+
+      - name: Build plugin
+        run: |
+          set -o pipefail
+          {
+            cmake -S apps/xmp-zxtune -B build -A Win32 -T ClangCL -DXMPLAY_SDK_ROOT="$(cygpath -m "$PWD/sdk")" &&
+            cmake --build build --config Release --parallel --target xmp-zxtune xmp_host
+          } 2>&1 | tee plugin.log
+
+      - name: Check plugin
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1).FullName
+          $info = & $dumpbin /nologo /headers /exports /dependents build\Release\xmp-zxtune.dll
+          $summary = $info | Select-String 'machine \(|XMPIN_GetInterface|\.dll|subsystem version'
+          "::notice title=xmp-zxtune.dll::$(($summary | ForEach-Object { $_.Line.Trim() }) -join '%0A')"
+          if (!($info | Select-String 'machine \(x86\)')) { throw 'Wrong architecture' }
+          if (!($info | Select-String ' XMPIN_GetInterface')) { throw 'Plugin entry point is not exported' }
+
+      - name: Play samples
+        run: |
+          mapfile -t files < <(git ls-files samples)
+          result=0
+          build/Release/xmp_host.exe "$(cygpath -w "$PWD/build/Release/xmp-zxtune.dll")" 116 "${files[@]}" > samples.log 2>&1 || result=$?
+          grep -B3 'CHECK FAILED' samples.log | head -40 || true
+          echo "::notice title=samples::exit code $result, $(tail -1 samples.log | tr -d '\r')"
+          exit $result
+
+      - name: Report errors
+        if: failure()
+        run: bash .github/scripts/annotate.sh sdk.log plugin.log
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: xmp-zxtune-samples-log
+          path: samples.log
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xmp-zxtune
+          path: build/Release/xmp-zxtune.dll
+          if-no-files-found: error

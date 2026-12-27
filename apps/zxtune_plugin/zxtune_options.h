@@ -1,5 +1,7 @@
 #pragma once
 
+// Should be implemented by the plugin
+
 #include <parameters/accessor.h>
 #include <parameters/visitor.h>
 

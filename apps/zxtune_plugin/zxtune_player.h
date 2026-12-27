@@ -1,7 +1,7 @@
 #ifndef __ZXTUNE_PLAYER_H__
 #define __ZXTUNE_PLAYER_H__
 
-#include "foo_options.h"
+#include "zxtune_options.h"
 
 #include <tools/cycle_buffer.h>
 #include <make_ptr.h>
@@ -10,6 +10,7 @@
 #include <module/holder.h>
 #include <module/players/pipeline.h>
 #include <sound/receiver.h>
+#include <cstring>
 
 #pragma once
 
@@ -105,6 +106,7 @@ public:
 	void Seek(double p_seconds)
 	{
 		Renderer->SetPosition(Time::AtMillisecond(p_seconds*1000.0));
+		Buffer->Reset(); //drop the rest of the frame rendered before seeking
 	}
 
 	void Reset()

@@ -1,5 +1,5 @@
 /*
-ZXTune foobar2000 decoder component by djdron (C) 2013 - 2026
+ZXTune player plugins common code by djdron (C) 2013 - 2026
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -44,7 +44,7 @@ void RegisterArchivePlugins(ArchivePluginsRegistrator& registrator)
 //non-filtered plugins list to display in preferences
 static std::vector<PlayerPlugin::Ptr> player_plugins;
 const std::vector<PlayerPlugin::Ptr>& PlayerPlugins() { return player_plugins; }
-bool PlayerPluginEnabled(const PlayerPlugin::Ptr& pp);
+bool PlayerPluginEnabled(const PlayerPlugin::Ptr& pp); //should be implemented by the plugin
 
 class PlayerPluginsFilter : public PlayerPluginsRegistrator
 {

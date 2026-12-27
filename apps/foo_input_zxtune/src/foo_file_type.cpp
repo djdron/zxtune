@@ -20,86 +20,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #undef UNICODE
 #undef min
 
-#include <core/plugins/player_plugin.h>
-
-
-static const char* containers_exts[] =
-{
-	"TRD",
-	"SCL",
-	"HRP",
-	"SZX",
-	"$B",
-	"$C",
-	"$M",
-	"FDI",
-	"DSQ",
-	"MSP",
-	"TRS",
-	"LZS",
-	"PCD",
-	"HRM",
-	"CC3",
-	"CC4",
-	"CC4PLUS",
-	"ESV",
-	"GAM",
-	"GAMPLUS",
-	"LOGO1",
-	"BIN",
-	"TLZ",
-	"TLZP",
-	"P",
-	"TD0",
-	"Z80",
-	"SNA",
-};
-
-const std::vector<std::string>& SupportedExts()
-{
-	static const auto supported_exts = []()
-	{
-		std::vector<std::string> res;
-		auto Add = [&res](const std::string& id)
-		{
-			if(id == "TXT")
-				return;
-			if(find(res.begin(), res.end(), id) == res.end())
-				res.push_back(id);
-		};
-		for(auto p : ZXTune::PlayerPlugin::Enumerate())
-		{
-			std::string id(p->Id());
-			Add(id);
-			if(id == "AY")
-				Add("EMUL");
-			else if(id == "OKT")
-				Add("OKTA");
-			else if(id == "IT")
-				Add("MPTM");
-			else if(id == "MOD")
-			{
-				Add("MTN");
-				Add("PT36");
-			}
-		}
-		if(res.empty())
-			return res;
-		for(auto ext : containers_exts)
-		{
-			Add(ext);
-		}
-		return res;
-	}();
-	return supported_exts;
-}
+#include <zxtune_plugin/zxtune_file_types.h>
 
 static const std::string& SupportedExtsStr()
 {
 	static const auto supported_exts = []()
 	{
 		std::string res;
-		for(auto& p : SupportedExts())
+		for(auto& p : ZXTune::SupportedExts())
 		{
 			if(!res.empty())
 				res += ";";

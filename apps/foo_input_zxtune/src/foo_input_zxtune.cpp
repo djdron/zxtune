@@ -20,7 +20,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #undef UNICODE
 #undef min
 
-#include "zxtune_player.h"
+#include <zxtune_plugin/zxtune_player.h>
+#include <zxtune_plugin/zxtune_file_types.h>
 
 //library includes
 #include <binary/container_factories.h>
@@ -76,8 +77,6 @@ DECLARE_COMPONENT_VERSION("ZXTune Decoders", "0.0.11",
 VALIDATE_COMPONENT_FILENAME("foo_input_zxtune.dll");
 
 extern const GUID preferences_guid;
-
-const std::vector<std::string>& SupportedExts();
 
 // No inheritance. Our methods get called over input framework templates. See input_singletrack_impl for descriptions of what each method does.
 class input_zxtune : public input_stubs
@@ -382,7 +381,7 @@ void input_zxtune::decode_seek(double p_seconds,abort_callback & p_abort)
 }
 bool input_zxtune::g_is_our_path(const char* p_path, const char* p_extension)
 {
-	for(const auto& ext : SupportedExts())
+	for(const auto& ext : ZXTune::SupportedExts())
 	{
 		if(stricmp_utf8(p_extension, ext.c_str()) == 0)
 			return true;

@@ -20,7 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #undef UNICODE
 #undef min
 
-#include "foo_options.h"
+#include <zxtune_plugin/zxtune_options.h>
 
 #include <core/core_parameters.h>
 #include <core/plugins_parameters.h>

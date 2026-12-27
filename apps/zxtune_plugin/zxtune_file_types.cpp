@@ -1,0 +1,98 @@
+/*
+ZXTune player plugins common code by djdron (C) 2013 - 2026
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+#include "zxtune_file_types.h"
+
+#include <core/plugins/player_plugin.h>
+#include <algorithm>
+
+namespace ZXTune
+{
+
+static const char* containers_exts[] =
+{
+	"TRD",
+	"SCL",
+	"HRP",
+	"SZX",
+	"$B",
+	"$C",
+	"$M",
+	"FDI",
+	"DSQ",
+	"MSP",
+	"TRS",
+	"LZS",
+	"PCD",
+	"HRM",
+	"CC3",
+	"CC4",
+	"CC4PLUS",
+	"ESV",
+	"GAM",
+	"GAMPLUS",
+	"LOGO1",
+	"BIN",
+	"TLZ",
+	"TLZP",
+	"P",
+	"TD0",
+	"Z80",
+	"SNA",
+};
+
+const std::vector<std::string>& SupportedExts()
+{
+	static const auto supported_exts = []()
+	{
+		std::vector<std::string> res;
+		auto Add = [&res](const std::string& id)
+		{
+			if(id == "TXT")
+				return;
+			if(std::find(res.begin(), res.end(), id) == res.end())
+				res.push_back(id);
+		};
+		for(auto p : PlayerPlugin::Enumerate())
+		{
+			std::string id(p->Id());
+			Add(id);
+			if(id == "AY")
+				Add("EMUL");
+			else if(id == "OKT")
+				Add("OKTA");
+			else if(id == "IT")
+				Add("MPTM");
+			else if(id == "MOD")
+			{
+				Add("MTN");
+				Add("PT36");
+			}
+		}
+		if(res.empty())
+			return res;
+		for(auto ext : containers_exts)
+		{
+			Add(ext);
+		}
+		return res;
+	}();
+	return supported_exts;
+}
+
+}
+//namespace ZXTune

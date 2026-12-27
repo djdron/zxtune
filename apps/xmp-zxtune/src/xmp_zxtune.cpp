@@ -1,5 +1,5 @@
 /*
-XMPlay ZXTune input plugin by djdron (C) 2015
+XMPlay ZXTune input plugin by djdron (C) 2015 - 2026
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -18,93 +18,80 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define NOMINMAX
 #include <xmpin.h>
 
-//common includes
-#include <contract.h>
-#include <cycle_buffer.h>
-#include <error_tools.h>
-#include <progress_callback.h>
+#include <zxtune_plugin/zxtune_player.h>
+#include <zxtune_plugin/zxtune_file_types.h>
+
 //library includes
-#include <binary/container.h>
 #include <binary/container_factories.h>
-#include <time/stamp.h>
-#include <core/core_parameters.h>
-#include <core/module_open.h>
-#include <core/module_holder.h>
-#include <core/module_player.h>
+#include <core/additional_files_resolve.h>
 #include <core/module_detect.h>
-#include <core/module_attrs.h>
-#include <core/data_location.h>
-#include <parameters/container.h>
-#include <sound/sound_parameters.h>
-#include <platform/version/api.h>
+#include <core/plugins/player_plugin.h>
+#include <module/attributes.h>
+#include <error.h>
 
 //std includes
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+#include <string>
 #include <vector>
-
-//boost
-#include <boost/bind.hpp>
-#include <boost/make_shared.hpp>
-#include <boost/static_assert.hpp>
-#include <boost/range/end.hpp>
-#include <boost/type_traits/is_signed.hpp>
-#include <boost/lexical_cast.hpp>
-
-#include "player.h"
 
 static XMPFUNC_IN*		xmpfin;
 static XMPFUNC_MISC*	xmpfmisc;
 static XMPFUNC_FILE*	xmpffile;
-static XMPFUNC_TEXT*	xmpftext;
 
-static const char* file_types[] =
-{
-	// AY/YM
-	"as0", "asc", "ay", "ayc", "ftc", "gtr", "psc", "psg", "psm", "pt1", "pt2", "pt3", "sqt", "st1", "st3", "stc", "stp", "ts", "vtx", "ym",
-	// dac
-	"ahx", "pdt", "chi", "str", "dst", "sqd", "et1", "dmm", "669", "amf", "dbm", "dmf", "dtm", "dtt", "emod", "far", "fnk", "gdm", "gtk", "mod", "mtn", "imf", "ims", "it", "liq", "mdl", "med", "mtm", "okt", "pt36", "ptm", "rtm", "s3m", "sfx", "stim", "stm", "stx", "tcb", "ult", "xm",
-	// fm
-	"tfc", "tfd", "tf0", "tfe",
-	// Sam Coupe
-	"cop",
-	// C64
-	"sid",
-	// NES/SNES
-	"spc", "nsf", "nsfe",
-	// Game Boy
-	"gbs",
-	// Atari
-	"sap",
-	// TurboGrafX
-	"hes",
-	// Multidevice
-	"mtc", "vgm", "gym",
-	// arch
-	"hrp", "scl", "szx", "trd", "cc3", "dsq", "esv", "fdi", "gam", "gamplus", "logo1", "$b", "$c", "$m", "hrm", "bin", "p", "lzs", "msp", "pcd", "td0", "tlz", "tlzp", "trs",
-	// end
-	NULL
-};
-
-static const char* about_short = "ZXTune Player (rev.3)";
+static const char* about_short = "ZXTune Player (rev.4)";
 static const char* about_text = \
-"ZXTune Player (C) 2008 - 2015 by Vitamin/CAIG.\n"
-"based on r3500 oct 30 2015\n"
-"XMPlay plugin by djdron (C) 2015.\n\n"
+"ZXTune (C) 2008 - 2026 by Vitamin/CAIG.\n"
+"based on r5112\n"
+"XMPlay plugin by djdron (C) 2015 - 2026.\n"
+"https://github.com/djdron/zxtune\n\n"
 
-"Used source codes from:\n"
-"AYEmul from S.Bulba\n"
-"AYFly from Ander\n"
-"xPlugins from elf/2\n"
-"Pusher from Himik/ZxZ\n\n"
+"Technical credits:\n"
+"AYEmul sources by S.Bulba\n"
+"AYFly sources by Ander\n"
+"xPlugins sources by elf/2\n"
+"zlib library by Jean-loup Gailly and Mark Adler\n"
+"z80ex library by Boo-boo\n"
+"{fmt} by Victor Zverovich\n"
+"Pusher sources by Himik/ZxZ\n"
+"lhasa library by Simon Howard\n"
+"libxmp library by Claudio Matsuoka\n"
+"libsidplayfp by Simon White, Antti Lankila and Leandro Nini\n"
+"snes_spc library by Shay Green\n"
+"Game_Music_Emu library by Shay Green and Chris Moeller\n"
+"HVL2WAV sources by Peter Gordon\n"
+"Highly Experimental library by Neill Corlett\n"
+"lazyusf2 library by Christopher Snowhill\n"
+"mGBA sources by Jeffrey Pfau\n"
+"vio2sf library by Christopher Snowhill\n"
+"Highly Threoretical library by Neill Corlett and Christopher Snowhill\n"
+"ASAP library by Piotr Fusik\n"
+"v2m-player library by Farbrausch and Joakim L. Gilje\n"
+"libvgm library by Valley Bell\n"
+"sseqplayer by Naram Qashat, fincs and Christopher Snowhill\n"
+"openmpt library by Joern Heusipp, Johannes Schultz and Olivier Lapicque\n";
 
-"Used 3rdparty libraries:\n"
-"boost C++ library\n"
-"zlib from Jean-loup Gailly and Mark Adler\n"
-"z80ex from Boo-boo\n"
-"lhasa from Simon Howard\n"
-"libxmp from Claudio Matsuoka\n"
-"libsidplayfp from Simon White, Antti Lankila and Leandro Nini\n"
-"snes_spc from Shay Green\n"
-"Game Music Emu from Shay Green and Chris Moeller\n";
+namespace ZXTune
+{
+
+// No options yet: everything is enabled and defaults are used
+
+bool PlayerPluginEnabled(const PlayerPlugin::Ptr&)
+{
+	return true;
+}
+Parameters::Accessor::Ptr CreateOptionsAccessor()
+{
+	return Parameters::Container::Create();
+}
+void GetPlaybackOptions(Parameters::Visitor&)
+{
+}
+
+}
+//namespace ZXTune
 
 enum
 {
@@ -116,132 +103,175 @@ enum
 	raw_total_sample_width = raw_bytes_per_sample * raw_channels,
 };
 
+static std::string FindString(const Parameters::Accessor& props, StringView name)
+{
+	std::string value;
+	Parameters::FindValue(props, name, value);
+	return value;
+}
+
+static Binary::Container::Ptr ReadFile(XMPFILE file)
+{
+	const DWORD size = xmpffile->GetSize(file);
+	if(!size)
+		return {};
+	Binary::Dump data(size);
+	DWORD done = 0;
+	while(done < size)
+	{
+		const DWORD got = xmpffile->Read(file, data.data() + done, size - done);
+		if(!got)
+			return {};
+		done += got;
+	}
+	return Binary::CreateContainer(std::move(data));
+}
+
+// Files required by the module (e.g. libraries for minipsf, minigsf etc.), located in the same folder
+class XmpFilesSource : public Module::AdditionalFilesSource
+{
+public:
+	XmpFilesSource(const std::string& file_path) : dir(file_path.substr(0, file_path.find_last_of("\\/|") + 1)) {}
+	Binary::Container::Ptr Get(StringView name) const override
+	{
+		const std::string path = dir + std::string(name);
+		Binary::Container::Ptr data;
+		if(XMPFILE file = xmpffile->Open(path.c_str()))
+		{
+			data = ReadFile(file);
+			xmpffile->Close(file);
+		}
+		if(!data)
+			throw Error(THIS_LINE, "Failed to open " + path);
+		return data;
+	}
+private:
+	const std::string dir;
+};
+
 class xmp_zxtune
 {
 public:
-	bool open(const char*, XMPFILE file, bool info_only = false)
+	bool open(const char* filename, XMPFILE file, bool info_only = false)
 	{
-		DWORD size = xmpffile->GetSize(file);
-		std::auto_ptr<Dump> buf(new Dump(size));
-		xmpffile->Read(file, &buf->front(), size);
-		input_file = Binary::CreateContainer(buf);
-		if(!input_file)
+		// size of the stream is unknown
+		if(xmpffile->GetType(file) == XMPFILE_TYPE_NETSTREAM)
 			return false;
-		ParseModules();
-		if(!info_only)
-			return seek(0);
-		return input_modules.size() > 0;
+		if(!filename)
+			filename = xmpffile->GetFilename(file);
+		try
+		{
+			input_file = ReadFile(file);
+			if(!input_file)
+				return false;
+			ParseModules(filename ? filename : "");
+			return info_only ? !input_modules.empty() : seek_subsong(0);
+		}
+		catch(...) // exceptions should not leave the plugin
+		{
+			close();
+			return false;
+		}
 	}
-	void ParseModules()
+	void ParseModules(const std::string& file_path)
 	{
 		struct ModuleDetector : public Module::DetectCallback
 		{
-			ModuleDetector(Modules* _mods, double* _length) : modules(_mods), length(_length) {}
-			double FrameDuration(Parameters::Accessor::Ptr props) const
+			ModuleDetector(Modules& _modules, double& _length, const std::string& _file_path) : modules(_modules), length(_length), files_source(_file_path) {}
+			Parameters::Container::Ptr CreateInitialProperties(StringView) const override
 			{
-				Parameters::IntType frameDuration = Parameters::ZXTune::Sound::FRAMEDURATION_DEFAULT;
-				props->FindValue(Parameters::ZXTune::Sound::FRAMEDURATION, frameDuration);
-				return double(frameDuration) / Time::Microseconds::PER_SECOND;
+				return Parameters::Container::Create();
 			}
-		    virtual void ProcessModule(ZXTune::DataLocation::Ptr location, ZXTune::Plugin::Ptr, Module::Holder::Ptr holder) const
+			void ProcessModule(const ZXTune::DataLocation& location, const ZXTune::Plugin&, Module::Holder::Ptr holder) override
 			{
 				ModuleDesc m;
+				m.subname = location.GetPath()->AsString();
+				if(m.subname.empty())
+				{
+					if(const auto files = dynamic_cast<const Module::AdditionalFiles*>(holder.get()))
+					{
+						try
+						{
+							Module::ResolveAdditionalFiles(files_source, *files);
+						}
+						catch(const Error&)
+						{
+							return; // unable to play without them
+						}
+					}
+				}
+				const auto props = holder->GetModuleProperties();
+
 				m.module = holder;
-				m.subname = location->GetPath()->AsString();
-				Module::Information::Ptr mi = m.module->GetModuleInformation();
-				Parameters::Accessor::Ptr props = m.module->GetModuleProperties();
+				m.length = holder->GetModuleInformation().Duration.CastTo<Time::Microsecond>().Get()/1e6;
+				length += m.length;
+				Parameters::IntType size = 0;
+				if(m.length > 0 && Parameters::FindValue(*props, Module::ATTR_SIZE, size))
+					m.bitrate = int(size*8/m.length);
 
-				m.start = *length;
-				m.length = mi->FramesCount() * FrameDuration(props);
-				*length += m.length;
-				Parameters::IntType size;
-				if(props->FindValue(Module::ATTR_SIZE, size))
-					m.bitrate = (int)(size*8/m.length);
-
-				props->FindValue(Module::ATTR_TYPE, m.codec);
-				props->FindValue(Module::ATTR_AUTHOR, m.author);
-				props->FindValue(Module::ATTR_TITLE, m.title);
+				m.codec = FindString(*props, Module::ATTR_TYPE);
+				m.author = FindString(*props, Module::ATTR_AUTHOR);
+				m.title = FindString(*props, Module::ATTR_TITLE);
 				if(m.title.empty())
 					m.title = m.subname;
-				props->FindValue(Module::ATTR_COMMENT, m.comment);
-				props->FindValue(Module::ATTR_PROGRAM, m.program);
-				modules->push_back(m);
+				m.comment = FindString(*props, Module::ATTR_COMMENT);
+				m.program = FindString(*props, Module::ATTR_PROGRAM);
+				modules.push_back(m);
 			}
-			virtual Log::ProgressCallback* GetProgress() const { return NULL; }
-			Modules* modules;
-			double* length;
+			Log::ProgressCallback* GetProgress() const override { return NULL; }
+			Modules& modules;
+			double& length;
+			const XmpFilesSource files_source;
 		};
 
-		ModuleDetector md(&input_modules, &length);
-		Module::Detect(*params, ZXTune::CreateLocation(input_file), md);
-		if(input_modules.empty())
-		{
-			input_file.reset();
-		}
+		ModuleDetector md(input_modules, length, file_path);
+		ZXTune::GetService().DetectModules(input_file, md);
 	}
 	void close()
 	{
-		if(input_file)
-		{
-			input_player.reset();
-			input_modules.clear();
-			input_module.reset();
-			input_file.reset();
-		}
+		input_player.reset();
+		input_modules.clear();
+		input_file.reset();
+		current = 0;
+		length = 0.0;
 	}
 
 	DWORD process(float* buffer, DWORD count)
 	{
-		assert(count%2 == 0);
 		if(!input_player)
 			return 0;
-		std::vector<Sound::Sample> buf;
-		buf.resize(count/2);
-		size_t samples = input_player->RenderSound(&buf.front(), buf.size());
-		float scale = 1.0f/(1 << (Sound::Sample::BITS - 1));
-		auto end = buf.begin() + samples;
-		for(auto i = buf.begin(); i != end; ++i)
+		std::vector<Sound::Sample> buf(count/raw_channels);
+		const size_t samples = input_player->RenderSound(buf.data(), buf.size());
+		const float scale = 1.0f/(1 << (Sound::Sample::BITS - 1));
+		for(size_t i = 0; i < samples; ++i)
 		{
-			*buffer++ = scale * i->Left();
-			*buffer++ = scale * i->Right();
-			count -= 2;
+			*buffer++ = scale * buf[i].Left();
+			*buffer++ = scale * buf[i].Right();
 		}
-		return samples*2;
+		return samples*raw_channels;
 	}
-	bool seek(int subsong)
+	bool seek_subsong(size_t subsong)
 	{
-		if(subsong >= 0 && subsong < (int)input_modules.size())
-		{
-			input_module = input_modules[subsong].module;
-			input_player = PlayerWrapper::Create(input_module);
-			if(!input_player)
-			{
-				input_module.reset();
-				return false;
-			}
-			return true;
-		}
-		else
-		{
-			input_module.reset();
-			input_player.reset();
+		if(subsong >= input_modules.size())
 			return false;
-		}
+		input_player.reset();
+		current = subsong;
+		input_player = ZXTune::PlayerWrapper::Create(*input_modules[current].module);
+		return !!input_player;
 	}
 	bool seek(double seconds)
 	{
-		size_t s = (size_t)(seconds*raw_sample_rate);
-		input_player->Seek(s);
+		if(!input_player)
+			return false;
+		input_player->Seek(seconds);
 		return true;
 	}
 
 	struct ModuleDesc
 	{
-		ModuleDesc() : length(0.0), bitrate(0) {}
 		Module::Holder::Ptr module;
-		double start;
-		double length;
-		int bitrate;
+		double length = 0.0;
+		int bitrate = 0;
 		std::string subname;
 		std::string codec;
 		std::string author;
@@ -250,31 +280,15 @@ public:
 		std::string program;
 	};
 
-	const ModuleDesc& current_desc() const
-	{
-		for(auto m = input_modules.begin(); m != input_modules.end(); ++m)
-		{
-			if(input_module == m->module)
-			{
-				return *m;
-			}
-		}
-		assert(false);
-		return *(const ModuleDesc*)NULL;
-	}
-
-public:
-	xmp_zxtune() : params(Parameters::Container::Create()), length(0.0), single_subsong(false) {}
-	~xmp_zxtune() { close(); }
+	const ModuleDesc& current_desc() const { return input_modules[current]; }
 
 	Binary::Container::Ptr	input_file;
 	typedef std::vector<ModuleDesc> Modules;
 	Modules					input_modules;
-	Module::Holder::Ptr		input_module;
-	PlayerWrapper::Ptr		input_player;
-	Parameters::Accessor::Ptr params;
-	double length;
-	bool single_subsong;
+	size_t					current = 0; // index of the module being played
+	ZXTune::PlayerWrapper::Ptr input_player;
+	double length = 0.0; // total length of all the subsongs
+	bool single_subsong = false;
 };
 
 static xmp_zxtune* zxtune = NULL;
@@ -285,9 +299,9 @@ static BOOL WINAPI ZXTUNE_CheckFile(const char* filename, XMPFILE file)
 	if(!fileext)
 		return false;
 	++fileext;
-	for(const char** ft = file_types; *ft; ++ft)
+	for(const auto& ext : ZXTune::SupportedExts())
 	{
-		if(_stricmp(fileext, *ft) == 0)
+		if(_stricmp(fileext, ext.c_str()) == 0)
 			return true;
 	}
 	return false;
@@ -316,14 +330,11 @@ static std::string AddTags(const xmp_zxtune::ModuleDesc& m)
 	tags += '\0';
 	return tags;
 }
-static std::string AddTags(xmp_zxtune* zxtune)
+static std::string AddTags(const xmp_zxtune& zxtune)
 {
 	std::string tags;
-	for(auto m = zxtune->input_modules.begin(); m != zxtune->input_modules.end(); ++m)
-	{
-		tags += AddTags(*m);
-	}
-	assert(tags.length());
+	for(const auto& m : zxtune.input_modules)
+		tags += AddTags(m);
 	return tags;
 }
 static char* xmp_string(const std::string& str)
@@ -337,29 +348,23 @@ static char* xmp_string(const std::string& str)
 
 // get file info
 // return: the number of subsongs
-static DWORD WINAPI ZXTUNE_GetFileInfo(const char*, XMPFILE file, float **length, char **tags)
+static DWORD WINAPI ZXTUNE_GetFileInfo(const char* filename, XMPFILE file, float **length, char **tags)
 {
-	xmp_zxtune* zxtune = new xmp_zxtune;
-	DWORD subsongs = 0;
-	if(zxtune->open(NULL, file, true))
+	xmp_zxtune info;
+	if(!info.open(filename, file, true))
+		return 0;
+	const DWORD subsongs = info.input_modules.size();
+	if(length)
 	{
-		subsongs = zxtune->input_modules.size();
-		assert(subsongs > 0);
-		if(length)
+		if(float* l = (float*)xmpfmisc->Alloc(sizeof(float)*subsongs)) // allocate array for length(s)
 		{
-			float* l = (float*)xmpfmisc->Alloc(sizeof(float)*subsongs); // allocate array for length(s)
 			*length = l;
-			for(auto m = zxtune->input_modules.begin(); m != zxtune->input_modules.end(); ++m)
-			{
-				*l++ = (float)m->length;
-			}
-		}
-		if(tags)
-		{
-			*tags = xmp_string(AddTags(zxtune));
+			for(const auto& m : info.input_modules)
+				*l++ = (float)m.length;
 		}
 	}
-	delete zxtune;
+	if(tags)
+		*tags = xmp_string(AddTags(info));
 	return subsongs;
 }
 static DWORD WINAPI ZXTUNE_GetSubSongs(float *length) // get number (and total length) of sub-songs (OPTIONAL)
@@ -384,11 +389,11 @@ static void UpdateTrackInfo()
 
 // open a file for playback
 // return:  0=failed, 1=success, 2=success and XMPlay can close the file
-static DWORD WINAPI ZXTUNE_Open(const char*, XMPFILE file)
+static DWORD WINAPI ZXTUNE_Open(const char* filename, XMPFILE file)
 {
-	assert(!zxtune);
+	ZXTUNE_Close();
 	zxtune = new xmp_zxtune;
-	if(zxtune->open(NULL, file))
+	if(zxtune->open(filename, file))
 	{
 		UpdateTrackInfo();
 		return 2;
@@ -412,31 +417,46 @@ static void WINAPI ZXTUNE_SetFormat(XMPFORMAT* form)
 	form->rate = raw_sample_rate;
 }
 
+// limit the text to the specified size, don't leave a part of UTF-8 character at the end
+static std::string Limit(const std::string& str, size_t max_size)
+{
+	if(str.length() <= max_size)
+		return str;
+	size_t size = max_size;
+	while(size && (str[size] & 0xc0) == 0x80)
+		--size;
+	return str.substr(0, size);
+}
+
 // get the main panel info text
 static void WINAPI ZXTUNE_GetInfoText(char* format, char* length)
 {
 	if(format)
 	{
 		// format details...
-		const xmp_zxtune::ModuleDesc& md = zxtune->current_desc();
-		strcpy(format, md.title.c_str());
+		strcpy(format, Limit(zxtune->current_desc().title, 200).c_str());
 	}
 }
 
 static std::string seconds_to_string(double _time)
 {
-	int time = int(_time);
-	int seconds = time % 60;
-	int minutes = (time/60) % 60;
-	int hours = time/(60*60);
-	std::string res;
-	if(hours > 0)
-	{
-		res += boost::lexical_cast<std::string>(hours);
-		res += ":";
-	}
-	res += (boost::format("%02d:%02d") % minutes % seconds).str();
-	return res;
+	const int time = int(_time);
+	char buf[32];
+	if(time >= 60*60)
+		sprintf(buf, "%d:%02d:%02d", time/(60*60), (time/60) % 60, time % 60);
+	else
+		sprintf(buf, "%02d:%02d", time/60, time % 60);
+	return buf;
+}
+
+// info windows buffer is ~40K
+enum { info_max_size = 32768, info_value_max_size = 8192 };
+
+static char* AddInfo(char* buf, const char* name, const std::string& value)
+{
+	if(value.empty())
+		return buf;
+	return xmpfmisc->FormatInfoText(buf, name, Limit(value, info_value_max_size).c_str());
 }
 
 // get text for "General" info window
@@ -445,17 +465,12 @@ static void WINAPI ZXTUNE_GetGeneralInfo(char* buf)
 {
 	const xmp_zxtune::ModuleDesc& md = zxtune->current_desc();
 	if(!zxtune->single_subsong && zxtune->input_modules.size() > 1)
-	{
-		buf += sprintf(buf, "Subsongs\t%d\r", zxtune->input_modules.size());
-	}
-	if(!md.subname.empty())
-		buf += sprintf(buf, "Subname\t%s\r", md.subname.c_str());
-	if(!md.comment.empty())
-		buf += sprintf(buf, "Comment\t%s\r", md.comment.c_str());
-	if(!md.program.empty())
-		buf += sprintf(buf, "Program\t%s\r", md.program.c_str());
+		buf += sprintf(buf, "Subsongs\t%u\r", (unsigned)zxtune->input_modules.size());
+	buf = AddInfo(buf, "Subname", md.subname);
+	buf = AddInfo(buf, "Comment", md.comment);
+	buf = AddInfo(buf, "Program", md.program);
 	buf += sprintf(buf, "Player\t%s, %s\r", about_short, "xmp-zxtune");
-	buf += sprintf(buf, "Format\t%s\r", md.codec.c_str());
+	buf = AddInfo(buf, "Format", md.codec);
 	buf += sprintf(buf, "Bit rate\t%d bps\r", md.bitrate);
 	buf += sprintf(buf, "Sample rate\t%d hz\r", raw_sample_rate);
 	buf += sprintf(buf, "Channels\t%d\r", raw_channels);
@@ -466,14 +481,20 @@ static void WINAPI ZXTUNE_GetGeneralInfo(char* buf)
 // separate tag names and values with a tab (\t), and end each line with a carriage-return (\r)
 static void WINAPI ZXTUNE_GetMessage(char* buf)
 {
-	if(!zxtune->single_subsong && zxtune->input_modules.size() > 1)
+	const auto& modules = zxtune->input_modules;
+	if(zxtune->single_subsong || modules.size() <= 1)
+		return;
+	std::string text = "Subsongs";
+	for(size_t i = 0; i < modules.size(); ++i)
 	{
-		buf += sprintf(buf, "Subsongs");
-		for(auto m = zxtune->input_modules.begin(); m != zxtune->input_modules.end(); ++m)
-		{
-			buf += sprintf(buf, "\t%c%d. %s %s\r", m->module == zxtune->input_module ? '>' : ' ', m - zxtune->input_modules.begin() + 1, seconds_to_string(m->length).c_str(), m->title.c_str());
-		}
+		std::string line = "\t";
+		line += i == zxtune->current ? '>' : ' ';
+		line += std::to_string(i + 1) + ". " + seconds_to_string(modules[i].length) + " " + Limit(modules[i].title, 200) + "\r";
+		if(text.length() + line.length() > info_max_size)
+			break;
+		text += line;
 	}
+	strcpy(buf, text.c_str());
 }
 
 // get some sample data, always floating-point
@@ -482,7 +503,14 @@ static void WINAPI ZXTUNE_GetMessage(char* buf)
 // so wait for more if there is more to come (use CheckCancel function to check if user wants to cancel)
 static DWORD WINAPI ZXTUNE_Process(float* buffer, DWORD count)
 {
-	return zxtune->process(buffer, count);
+	try
+	{
+		return zxtune->process(buffer, count);
+	}
+	catch(...)
+	{
+		return 0;
+	}
 }
 
 // Get the seeking granularity in seconds
@@ -495,16 +523,23 @@ static double WINAPI ZXTUNE_GetGranularity()
 // return the new position in seconds (-1 = failed)
 static double WINAPI ZXTUNE_SetPosition(DWORD pos)
 {
-	if(pos&XMPIN_POS_SUBSONG)
+	try
 	{
-		zxtune->single_subsong = (pos&XMPIN_POS_SUBSONG1) != 0;
-		zxtune->seek(LOWORD(pos)); // seek to beginning of subsong
-		UpdateTrackInfo();
-		return 0.0;
+		if(pos&XMPIN_POS_SUBSONG)
+		{
+			zxtune->single_subsong = (pos&XMPIN_POS_SUBSONG1) != 0;
+			if(!zxtune->seek_subsong(LOWORD(pos))) // seek to beginning of subsong
+				return -1.0;
+			UpdateTrackInfo();
+			return 0.0;
+		}
+		const double pos_sec = pos*ZXTUNE_GetGranularity();
+		if(zxtune->seek(pos_sec))
+			return pos_sec;
 	}
-	double pos_sec = pos*ZXTUNE_GetGranularity();
-	if(zxtune->seek(pos_sec))
-		return pos_sec;
+	catch(...)
+	{
+	}
 	return -1.0;
 }
 
@@ -513,30 +548,31 @@ static void WINAPI ZXTUNE_About(HWND win)
 	MessageBox(win, about_text, about_short, MB_ICONINFORMATION | MB_OK);
 }
 
-static std::string ft_reg;
-static struct tFT_Init
+// supported file extensions (description\0ext1/ext2/etc)
+static const std::string& FileTypes()
 {
-	tFT_Init()
+	static const std::string file_types = []()
 	{
-		ft_reg = "ZXTune";
-		ft_reg += '\0';
-		bool first = true;
-		for(const char** ft = file_types; *ft; ++ft)
+		std::string res = "ZXTune";
+		char separator = '\0';
+		for(auto ext : ZXTune::SupportedExts())
 		{
-			if(!first)
-				ft_reg += "/";
-			ft_reg += *ft;
-			first = false;
+			std::transform(ext.begin(), ext.end(), ext.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 'a' - 'A') : c; });
+			res += separator;
+			res += ext;
+			separator = '/';
 		}
-	}
-} ft_init;
+		return res;
+	}();
+	return file_types;
+}
 
 // plugin interface
 static XMPIN xmpin =
 {
 	0, // only using XMPFILE
 	about_short,
-	ft_reg.c_str(),
+	NULL, // file extensions, see XMPIN_GetInterface
 	ZXTUNE_About,
 	NULL,
 	ZXTUNE_CheckFile,
@@ -575,7 +611,7 @@ XMPIN* WINAPI XMPIN_GetInterface(DWORD face, InterfaceProc faceproc)
 	xmpfin=(XMPFUNC_IN*)faceproc(XMPFUNC_IN_FACE);
 	xmpfmisc=(XMPFUNC_MISC*)faceproc(XMPFUNC_MISC_FACE);
 	xmpffile=(XMPFUNC_FILE*)faceproc(XMPFUNC_FILE_FACE);
-	xmpftext=(XMPFUNC_TEXT*)faceproc(XMPFUNC_TEXT_FACE);
+	xmpin.exts = FileTypes().c_str();
 	return &xmpin;
 }
 

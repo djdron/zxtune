@@ -83,7 +83,7 @@ jobs:
           set -o pipefail
           {
             cmake -S apps/foo_input_zxtune -B build -A ${{ matrix.platform }} -T ClangCL \
-              -DFOOBAR_SDK_ROOT="$(cygpath -m "$PWD/sdk")" -DFOOBAR_SDK_CONFIG=Release-Static \
+              -DFOOBAR_SDK_ROOT="$(cygpath -m "$PWD/sdk")" \
               -DWTL_ROOT="$(cygpath -m "$PWD/wtl/lib/native")" &&
             cmake --build build --config Release --parallel
           } 2>&1 | tee plugin.log

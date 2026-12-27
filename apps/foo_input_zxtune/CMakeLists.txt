@@ -22,8 +22,14 @@ include_directories("${FOOBAR_SDK_ROOT}")
 include_directories("${FOOBAR_SDK_ROOT}/foobar2000")
 endif()
 
-#configuration of foobar2000 SDK libraries to link release build with, use "Release-Static" for unmodified SDK 2026-09-16+ on Windows
-set(FOOBAR_SDK_CONFIG "Release" CACHE STRING "foobar2000 SDK libraries release configuration")
+#configuration of foobar2000 SDK libraries to link release build with
+#windows: static runtime is used, so it's "Release-Static" (available since SDK 2026-09-16)
+if(WIN32)
+set(FOOBAR_SDK_CONFIG_DEFAULT "Release-Static")
+else()
+set(FOOBAR_SDK_CONFIG_DEFAULT "Release")
+endif()
+set(FOOBAR_SDK_CONFIG "${FOOBAR_SDK_CONFIG_DEFAULT}" CACHE STRING "foobar2000 SDK libraries release configuration")
 
 if(WIN32)
 if("${WTL_ROOT}" STREQUAL "")

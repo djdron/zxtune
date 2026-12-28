@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #undef UNICODE
 #undef min
 
+#include <error.h>
 #include <zxtune_plugin/zxtune_player.h>
 #include <zxtune_plugin/zxtune_file_types.h>
 
@@ -124,6 +125,7 @@ public:
 
 private:
 	void ParseModules(abort_callback& p_abort);
+	Module::Holder::Ptr OpenModule(const std::string& subname, abort_callback& p_abort);
 	std::string SubName(t_uint32 p_subsong);
 
 private:
@@ -229,6 +231,25 @@ void input_zxtune::ParseModules(abort_callback& p_abort)
 		throw exception_io_unsupported_format();
 	}
 }
+Module::Holder::Ptr input_zxtune::OpenModule(const std::string& subname, abort_callback& p_abort)
+{
+	Module::Holder::Ptr result;
+	try
+	{
+		result = ZXTune::GetService().OpenModule(input_file, subname, Parameters::Container::Create());
+	}
+	catch(const Error&) //not a std::exception, so player can't handle it
+	{
+	}
+	if(!result && subname.empty())
+	{
+		//file was added to playlist as a single track by the previous versions (e.g. KSS), play the first one
+		ParseModules(p_abort);
+		result = input_modules.front().module;
+		input_modules.clear();
+	}
+	return result;
+}
 void input_zxtune::close()
 {
 	if(input_file)
@@ -288,7 +309,7 @@ void input_zxtune::get_info(t_uint32 p_subsong, file_info & p_info,abort_callbac
 	{
 		subname = SubName(p_subsong);
 		if(!input_module)
-			input_module = ZXTune::GetService().OpenModule(input_file, subname, Parameters::Container::Create());
+			input_module = OpenModule(subname, p_abort);
 		Module::Holder::Ptr m = input_module;
 		if(!m)
 			throw exception_io_unsupported_format();
@@ -335,7 +356,7 @@ void input_zxtune::decode_initialize(t_uint32 p_subsong, unsigned p_flags, abort
 {
 	std::string subname = SubName(p_subsong);
 	if(!input_module)
-		input_module = ZXTune::GetService().OpenModule(input_file, subname, Parameters::Container::Create());
+		input_module = OpenModule(subname, p_abort);
 	if(!input_module)
 		throw exception_io_unsupported_format(); 
 

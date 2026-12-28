@@ -94,7 +94,7 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 
 | Pull request | Contents |
 |---|---|
-| [vitamin-caig/zxtune#2313](https://github.com/vitamin-caig/zxtune/pull/2313) | NCSF crash, AMF (ASYLUM) and FMT detection, LIQ samples, V2M sound. Branch `upstream-fixes`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2313](https://github.com/vitamin-caig/zxtune/pull/2313) | NCSF crash, AMF (ASYLUM) and FMT detection, LIQ samples, V2M sound, SAP opening, silent KSS. Branch `upstream-fixes`, keep it until the PR is closed |
 | [farbrausch/fr_public#110](https://github.com/farbrausch/fr_public/pull/110) | V2M FM oscillators |
 | [jgilje/v2m-player#24](https://github.com/jgilje/v2m-player/pull/24) | V2M FM oscillators |
 
@@ -110,12 +110,13 @@ All were open without replies on 2026-12-28. The same fixes are already in `cmak
 
 - **Stereo separation**, [issue #2](https://github.com/djdron/zxtune/issues/2). Plan: one option, 0-100 %, default 100 (sound is unchanged), mid/side mix of the final output in `zxtune_player.h`. No code yet. openmpt already narrows MOD to about 25/75. Really hard panned are digital ZX Spectrum formats (CHI, SQD, STR) and some DSM and AMF files. It's worth asking the reporter which formats he listens to.
 - **Options dialog for XMPlay**: `XMPIN_FLAG_OPTIONS` and the `Options` field in the SDK.
+- **Replace the V2M engine with [V2 Redux](https://github.com/spheenik/v2redux)** (CC0), planned for 0.0.12. It plays every format version with the engine of its time. Checked: v6 files are the same as rendered by `v2/synth.asm`, v5 ones have the same spectrum as `genthree/_viruz2a.asm` (both are in [farbrausch/fr_public](https://github.com/farbrausch/fr_public)). Speed is close to the current one: 3.1 s against 2.3 s for 184 s of sound. `swell.v2m` is v5, the exact engine build for it is unknown.
 - **GT2** (Graoumf Tracker 2): openmpt can play it, zxtune doesn't detect it.
 
 ## Known issues
 
-- Old KSS files (`KSCC` signature) contain up to 256 tracks, but their number is not stored, so only track 0 is available. It's empty in 28 of 77 checked files, e.g. in `penguin.kss` the music starts from track 41. Showing all 256 tracks means a lot of silent ones and sound effects, so it needs a decision.
-- V2M bass is up to 0.4 dB louder than the original synth in `swell.v2m`. Bass boost, DC filters and the effects order are the same as in `synth.asm`, the reason is not found.
+- Old KSS files (`KSCC` signature) don't store tracks count. All 256 are checked by `src/module/players/external/gme_kss.cpp`: it runs the player code for 12 seconds of every track without sound synthesis and skips silent, repeated and hung ones. Sound effects are still in the list and have the default duration. It usually takes 0.2 s, up to 5 s for some files.
+- V2M files of format v5 and older have 1-2.5 dB less bass than in the original demos (6 dB for `fr027`), other differences are possible too. They are converted to v6 and played by the v6 engine, which has DC filters that the old ones didn't have. See ideas.
 - Not tested, no files found: DTT, J2B, STIM, STX.
 
 ## Test files

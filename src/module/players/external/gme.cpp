@@ -414,7 +414,7 @@ namespace Module::GME
                                       [](Binary::View) -> StringView { return Platforms::GAME_BOY; });
   }
 
-  MultitrackFactory::Ptr CreateKssxFactory()
+  MultitrackFactory::Ptr CreateKssFactory()
   {
     return MakePtr<MultitrackFactory>(::Kss_Emu::static_type(), &KSS::DetectPlatform);
   }
@@ -429,10 +429,5 @@ namespace Module::GME
   {
     return MakePtr<SingletrackFactory>(::Gym_Emu::static_type(), &GYM::CreateData,
                                        [](Binary::View) -> StringView { return Platforms::SEGA_GENESIS; });
-  }
-
-  ExternalParsingFactory::Ptr CreateKssFactory()
-  {
-    return MakePtr<SingletrackFactory>(::Kss_Emu::static_type(), &DefaultDataCreator, &KSS::DetectPlatform);
   }
 }  // namespace Module::GME

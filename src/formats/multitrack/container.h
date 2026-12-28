@@ -26,6 +26,13 @@ namespace Formats::Multitrack
     //! @return total tracks count
     virtual uint_t TracksCount() const = 0;
 
+    //! @brief Some formats don't store real tracks count, so part of them may be empty
+    //! @return false if track shouldn't be shown
+    virtual bool HasTrack(uint_t /*index*/) const
+    {
+      return true;
+    }
+
     //! @return 0-based index of first track
     virtual uint_t StartTrackIndex() const = 0;
   };

@@ -17,9 +17,8 @@ namespace Module::GME
   MultitrackFactory::Ptr CreateNsfFactory();
   MultitrackFactory::Ptr CreateNsfeFactory();
   MultitrackFactory::Ptr CreateGbsFactory();
-  MultitrackFactory::Ptr CreateKssxFactory();
+  MultitrackFactory::Ptr CreateKssFactory();
   MultitrackFactory::Ptr CreateHesFactory();
 
   ExternalParsingFactory::Ptr CreateGymFactory();
-  ExternalParsingFactory::Ptr CreateKssFactory();
 }  // namespace Module::GME

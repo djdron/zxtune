@@ -247,6 +247,7 @@ Use "Reload info from file(s)" for already added tracks after changing default d
 - [*] Fixed opening of some SAP files (Atari OS calls, damaged line ends)
 - [*] Fixed opening of HVL files without some sample names
 - [*] Fixed silent KSS files (MoonBlaster music and others)
+- [+] All the tracks of KSS files are available, not only the first one
 - [*] Tracks up to 2 hours are supported for tracker formats, long ones are started faster
 - [*] The last 23 ms of tracks are not dropped anymore
 - [*] Fixed random silence or immediate end of DTT, EMOD, FNK, LIQ, MED, STIM and STX tracks

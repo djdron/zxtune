@@ -114,10 +114,9 @@ All were open without replies on 2026-12-28. The same fixes are already in `cmak
 
 ## Known issues
 
-- Two KSS files from Modland (`penguin.kss`, `un peu de jarre.kss`) are silent.
-- V2M bass is up to 0.4 dB louder than the original synth in some tracks.
-- foobar2000 plugin drops the last incomplete block of a track (up to 23 ms).
-- Not tested, no files found: DTT, J2B, RMT, STIM, STX.
+- Old KSS files (`KSCC` signature) contain up to 256 tracks, but their number is not stored, so only track 0 is available. It's empty in 28 of 77 checked files, e.g. in `penguin.kss` the music starts from track 41. Showing all 256 tracks means a lot of silent ones and sound effects, so it needs a decision.
+- V2M bass is up to 0.4 dB louder than the original synth in `swell.v2m`. Bass boost, DC filters and the effects order are the same as in `synth.asm`, the reason is not found.
+- Not tested, no files found: DTT, J2B, STIM, STX.
 
 ## Test files
 

@@ -141,6 +141,7 @@ private:
 	Modules					input_modules;
 	Module::Holder::Ptr		input_module;
 	ZXTune::PlayerWrapper::Ptr input_player;
+	bool input_eof = false;
 
 	Parameters::Accessor::Ptr params;
 
@@ -348,6 +349,7 @@ void input_zxtune::decode_initialize(t_uint32 p_subsong, unsigned p_flags, abort
 	}
 
 	input_player = ZXTune::PlayerWrapper::Create(*input_module);
+	input_eof = false;
 	if(!input_player)
 		throw exception_io_unsupported_format();
 
@@ -369,15 +371,18 @@ void input_zxtune::decode_initialize(t_uint32 p_subsong, unsigned p_flags, abort
 bool input_zxtune::decode_run(audio_chunk & p_chunk,abort_callback & p_abort)
 {
 	enum { deltaread = 1024 };
+	if(input_eof) return false;
 	m_buffer.set_size(deltaread * raw_total_sample_width);
 	t_size deltaread_done = input_player->RenderSound(reinterpret_cast<Sound::Sample*>(m_buffer.get_ptr()), deltaread);
 	if(deltaread_done == 0) return false;//EOF
 	p_chunk.set_data_fixedpoint(m_buffer.get_ptr(),deltaread_done * raw_total_sample_width,raw_sample_rate,raw_channels,raw_bits_per_sample,audio_chunk::g_guess_channel_config(raw_channels));
-	return deltaread_done == deltaread; // EOF when deltaread_done != deltaread
+	input_eof = deltaread_done != deltaread; // the last chunk may be incomplete, EOF is reported by the next call
+	return true;
 }
 void input_zxtune::decode_seek(double p_seconds,abort_callback & p_abort)
 {
 	input_player->Seek(p_seconds);
+	input_eof = false;
 }
 bool input_zxtune::g_is_our_path(const char* p_path, const char* p_extension)
 {

@@ -296,7 +296,7 @@ namespace Module::MPT
   }
 
   const double MIN_DURATION = 0.1;
-  const double MAX_DURATION = 7200;  // 2 hours, see "slow sing slow.ftm" with 63 repeats of the main part
+  const double MAX_DURATION = 4 * 3600;  // Face The Music modules with nested repeats are up to 3 hours long
 
   class Factory : public ExternalParsingFactory
   {

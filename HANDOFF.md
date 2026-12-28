@@ -72,7 +72,7 @@ cmake -S apps/xmp-zxtune -B build -A Win32 -T ClangCL -DXMPLAY_SDK_ROOT=<sdk>
 Expected conflicts, take the upstream versions:
 
 - `src/module/players/external/xmp.cpp` is rewritten in `develop`, our fix (`State = {}`) is not needed anymore.
-- `src/module/players/external/openmpt.cpp` is rewritten too, but `MAX_DURATION` is still 1 hour there. Set 2 hours again, `slow sing slow.ftm` from Modland is 80 minutes long.
+- `src/module/players/external/openmpt.cpp` is rewritten too, but `MAX_DURATION` is still 1 hour there. Set 4 hours again, `no return.ftm` from Modland is 3 hours long because of nested repeats.
 - `src/formats/chiptune/digital/abysshighestexperience.cpp` is already the same as in `develop`.
 
 ## Comparing the sound
@@ -119,10 +119,13 @@ The same fixes are already in `cmake`.
 
 - Old KSS files (`KSCC` signature) don't store tracks count, so all 256 are shown. About 3/4 of them are empty, repeated or garbage. Searching for the real ones was tried and rejected: it requires running the player code of every track, 0.25 s per file and up to 6 s, too slow for scanning.
 - V2M files of format v5 and older have 1-2.5 dB less bass than in the original demos (6 dB for `fr027`), other differences are possible too. They are converted to v6 and played by the v6 engine, which has DC filters that the old ones didn't have. See ideas.
+- HES files don't store tracks count too, so all 256 are shown (32 before). Some HES are silent (`cal ii.hes`, most of `cychorider.hes`), the reason was not checked.
+- Not supported variants found on Modland: Startrekker AM modules (synthetic instruments are in separate `.nt` files, so tracks are silent), GYM packed with `EZPK`, `waltz.cop` with an unknown Sam Coupe player, MMD3 without samples.
 - Not tested, no files found: DTT, J2B, STIM, STX.
 
 ## Test files
 
+- Last check on 2026-12-28: 1070 random files of 129 groups from Modland, no crashes and hangs.
 - [Modland](https://ftp.modland.com/pub/modules/), index of all the files is in [allmods.zip](https://ftp.modland.com/allmods.zip).
 - Console rips: `psf`, `psf2`, `usf`, `gsf`, `2sf`, `ssf`, `dsf`, `s98` subdomains of joshw.info.
 - V2M reference is the original `v2/synth.asm` from [farbrausch/fr_public](https://github.com/farbrausch/fr_public). It can be assembled with nasm as 32-bit code and linked instead of `synth_core.cpp`.

@@ -64,7 +64,8 @@ namespace Formats::Multitrack
 
     const std::size_t MIN_SIZE = 256;
 
-    const uint_t TOTAL_TRACKS_COUNT = 32;
+    // real count is not stored
+    const uint_t TOTAL_TRACKS_COUNT = 256;
 
     const RawHeader* GetHeader(Binary::View rawData)
     {
@@ -86,16 +87,18 @@ namespace Formats::Multitrack
       Container(const RawHeader* hdr, const Binary::Container& data)
         : BaseContainer(Chiptune::CreateCalculatingCrcContainer(data))
         , Hdr(hdr)
+        , Crc(Delegate->Checksum())
+        , FixedCrc(Delegate->FixedChecksum())
       {}
 
       uint_t Checksum() const override
       {
-        return Delegate->Checksum();
+        return Crc;
       }
 
       uint_t FixedChecksum() const override
       {
-        return Delegate->FixedChecksum();
+        return FixedCrc;
       }
 
       uint_t TracksCount() const override
@@ -110,6 +113,9 @@ namespace Formats::Multitrack
 
     private:
       const RawHeader* const Hdr;
+      // requested for every track
+      const uint_t Crc;
+      const uint_t FixedCrc;
     };
 
     class Decoder : public Multitrack::Decoder

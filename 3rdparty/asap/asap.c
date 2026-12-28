@@ -2753,6 +2753,8 @@ bool ASAP_LoadWithExtraFiles(ASAP *self, const char *filename, uint8_t const *mo
 			self->moduleInfo.player = player;
 		return true;
 	}
+	// there is no OS, but some rips set up vertical blank interrupt by themselves: SETVBV does nothing, RTS
+	self->cpu.memory[0xe45c] = 0x60;
 	int moduleIndex = self->moduleInfo.headerLen + 2;
 	while (moduleIndex + 5 <= moduleLen) {
 		int startAddr = ASAPInfo_GetWord(module, moduleIndex);
@@ -4236,6 +4238,9 @@ static bool ASAPInfo_ParseSap(ASAPInfo *self, uint8_t const *module, int moduleL
 				if (argEnd < 0)
 					argEnd = moduleIndex;
 				if (c == '\n')
+					break;
+				// damaged line end
+				if (c == '\r' && moduleIndex + 1 < moduleLen && module[moduleIndex + 1] != '\n')
 					break;
 			}
 			if (++moduleIndex >= moduleLen)

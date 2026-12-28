@@ -244,6 +244,7 @@ Use "Reload info from file(s)" for already added tracks after changing default d
 - [*] Fixed loading of additional files (.psflib, .gsflib, .2sflib etc.)
 - [*] Fixed crash on some NCSF tracks
 - [*] Fixed sound of V2M tracks with FM oscillators
+- [*] Fixed opening of some SAP files (Atari OS calls, damaged line ends)
 - [*] Fixed random silence or immediate end of DTT, EMOD, FNK, LIQ, MED, STIM and STX tracks
 - [*] Fixed opening of AMF (ASYLUM) and FMT files
 - [*] Fixed playback of LIQ tracks with looped 16-bit samples

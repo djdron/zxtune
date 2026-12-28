@@ -119,7 +119,8 @@ The same fixes are already in `cmake`.
 
 - Old KSS files (`KSCC` signature) don't store tracks count, so all 256 are shown. About 3/4 of them are empty, repeated or garbage. Searching for the real ones was tried and rejected: it requires running the player code of every track, 0.25 s per file and up to 6 s, too slow for scanning.
 - V2M files of format v5 and older have 1-2.5 dB less bass than in the original demos (6 dB for `fr027`), other differences are possible too. They are converted to v6 and played by the v6 engine, which has DC filters that the old ones didn't have. See ideas.
-- HES files don't store tracks count too, so all 256 are shown (32 before). Some HES are silent (`cal ii.hes`, most of `cychorider.hes`), the reason was not checked.
+- HES files don't store tracks count too, so all 256 are shown (32 before). All 421 HES files from Modland were checked (6 s of every track), the only silent one is `final lap twin.hes`: its player starts the track and stops it in the same frame, because the variable at `$25A9` is not set by the rip and is 0 in cleared memory (with `$7F` there it plays). It's a problem of the rip, not fixed. `cychorider.hes` has only one track.
+- Banks with HES data are writable now (`Hes_Core::set_mmr`), because data of CD games is loaded to RAM. HuCard games have ROM there, but the file doesn't say which one it is. Only sound of wrong track numbers was changed by that.
 - Not supported variants found on Modland: Startrekker AM modules (synthetic instruments are in separate `.nt` files, so tracks are silent), GYM packed with `EZPK`, `waltz.cop` with an unknown Sam Coupe player, MMD3 without samples.
 - Not tested, no files found: DTT, J2B, STIM, STX.
 

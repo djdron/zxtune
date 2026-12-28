@@ -124,6 +124,13 @@ jobs:
         include:
           - { name: arm64, arch: arm64 }
           - { name: x64, arch: x86_64 }
+    env:
+      # Xcode 26+ compilation cache, see https://github.com/swiftlang/swift-build
+      COMPILATION_CACHE: >-
+        COMPILATION_CACHE_ENABLE_CACHING=YES
+        COMPILATION_CACHE_CAS_PATH=${{ github.workspace }}/compilation-cache
+        COMPILATION_CACHE_LIMIT_SIZE=1G
+        COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
     steps:
       - uses: actions/checkout@v7
 
@@ -131,6 +138,20 @@ jobs:
         with:
           path: downloads
           key: foobar2000-sdk-${{ env.SDK_VERSION }}-macos
+
+      - name: Get Xcode version
+        id: xcode
+        run: |
+          xcodebuild -version
+          echo "version=$(xcodebuild -version | tr -d '\n' | tr -c 'A-Za-z0-9.' '-')" >> "$GITHUB_OUTPUT"
+
+      # Saved caches can't be changed, so every build stores the new one and the next build uses the latest of them
+      - name: Restore compilation cache
+        uses: actions/cache/restore@v6
+        with:
+          path: compilation-cache
+          key: xcode-cache-${{ matrix.name }}-${{ steps.xcode.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: xcode-cache-${{ matrix.name }}-${{ steps.xcode.outputs.version }}-
 
       - name: Get foobar2000 SDK
         run: |
@@ -144,7 +165,7 @@ jobs:
           set -o pipefail
           for p in pfc/pfc foobar2000/SDK/foobar2000_SDK foobar2000/helpers/foobar2000_SDK_helpers foobar2000/shared/shared foobar2000/foobar2000_component_client/foobar2000_component_client; do
             xcodebuild -quiet -project sdk/$p.xcodeproj -alltargets -configuration Release \
-              ARCHS=${{ matrix.arch }} ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO 2>&1 | tee -a sdk.log
+              ARCHS=${{ matrix.arch }} ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO $COMPILATION_CACHE 2>&1 | tee -a sdk.log
           done
           ls sdk/pfc/build/Release sdk/foobar2000/*/build/Release
 
@@ -160,10 +181,18 @@ jobs:
           result=0
           xcodebuild -project build/foo_input_zxtune.xcodeproj -target foo_input_zxtune -configuration Release -parallelizeTargets \
             ONLY_ACTIVE_ARCH=NO GCC_WARN_INHIBIT_ALL_WARNINGS=YES \
-            GCC_GENERATE_DEBUGGING_SYMBOLS=NO COMPILER_INDEX_STORE_ENABLE=NO > plugin.log 2>&1 < /dev/null || result=$?
+            GCC_GENERATE_DEBUGGING_SYMBOLS=NO COMPILER_INDEX_STORE_ENABLE=NO $COMPILATION_CACHE > plugin.log 2>&1 < /dev/null || result=$?
           kill $progress
           tail -3 plugin.log
+          echo "::notice title=${{ matrix.name }} compilation cache::$(grep -c 'replayed cache hit' plugin.log) hits, $(grep -c 'cache miss' plugin.log) misses, $(du -sh compilation-cache | cut -f1), build $((SECONDS / 60)) min"
           exit $result
+
+      - name: Save compilation cache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: compilation-cache
+          key: ${{ format('xcode-cache-{0}-{1}-{2}-{3}', matrix.name, steps.xcode.outputs.version, github.run_id, github.run_attempt) }}
 
       - name: Pack plugin
         run: |

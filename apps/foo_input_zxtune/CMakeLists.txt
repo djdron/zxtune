@@ -32,10 +32,27 @@ include_directories("${WTL_ROOT}/Include")
 endif()
 endif(WIN32)
 
+if(UNIX AND NOT APPLE)
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-stdlib=libc++>)
+add_link_options(-stdlib=libc++)
+if(NOT CMAKE_BUILD_TYPE)
+set(CMAKE_BUILD_TYPE Release)
+endif()
+#c68k from 3rdparty/ht takes forever with -O3
+set(CMAKE_C_FLAGS_RELEASE "-O1 -DNDEBUG")
+set(CMAKE_CXX_FLAGS_RELEASE "-O1 -DNDEBUG")
+endif()
+
 include("../zxtune_plugin/zxtune_plugin.cmake")
 
 file(GLOB SRCS_CXX "src/*.cpp")
 file(GLOB SRCS_H "src/*.h")
+
+#there is no foobar2000 for Linux, only the test host is built
+if(UNIX AND NOT APPLE)
+include("test/foo_host.cmake")
+return()
+endif()
 
 if(WIN32)
 

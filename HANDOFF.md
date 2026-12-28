@@ -16,7 +16,7 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 - Based on upstream `r5112` (`c94a1d16d`, 2026-10-02).
 - foobar2000 component version is 0.0.11, **not published yet** on foobar2000.org. The current release there is 0.0.10.
 - XMPlay plugin is rev.4, ported from the 2015 code. It has no options dialog, defaults are used.
-- Last code commit is `10ead1d17`. All Windows builds of it passed in `cmake`. macOS arm64 and x64 passed for the same commit in the `v2m-fix` branch, but no complete `fb2k-component` was built from it, see [CI](#ci).
+- `fb2k-component` with all the fixes for all the platforms is built from `10ead1d17`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52285465172).
 
 ## Layout
 
@@ -30,6 +30,7 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 | `.../zxtune_options.h` | Options interface, every plugin implements it |
 | `apps/foo_input_zxtune/src/foo_options.cpp` | Options in Preferences / Advanced / Decoding / ZXTune |
 | `apps/foo_input_zxtune/dist/` | Changelog and list of extensions, packed into the component |
+| `apps/foo_input_zxtune/test/` | Minimal foobar2000 replacement for Linux: plays files with the component code, prints info and hash of the sound. Not used in CI |
 | `apps/xmp-zxtune/test/xmp_host.cpp` | Minimal XMPlay replacement: loads the DLL, plays files, checks results. Used in CI |
 
 `CMakeLists.txt` of `apps/zxtune123` and `apps/libzxtune` are stale and were not built.
@@ -47,6 +48,7 @@ cmake -S apps/foo_input_zxtune -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES=arm64
 cmake -S apps/xmp-zxtune -B build -A Win32 -T ClangCL -DXMPLAY_SDK_ROOT=<sdk>
 ```
 
+- On Linux the same `CMakeLists.txt` builds only the test host `foo_host`, see [below](#comparing-the-sound).
 - Runtime is static (`/MT`). SDK libraries should be built beforehand in the `Release-Static` configuration, or set `FOOBAR_SDK_CONFIG`.
 - The exact steps, including the SDK build, are in `.github/workflows`.
 
@@ -65,9 +67,23 @@ cmake -S apps/xmp-zxtune -B build -A Win32 -T ClangCL -DXMPLAY_SDK_ROOT=<sdk>
 3. Fix API calls in `apps/zxtune_plugin`, then in both plugins.
 4. Register new format groups in `zxtune_register_plugins.cpp`, check the extensions.
 5. Update version strings ("based on r..."), `README.md` and `dist/changelog.txt`.
-6. Compare the sound of `samples` before and after.
+6. [Compare the sound](#comparing-the-sound) of `samples` before and after.
 
 Expected conflict: upstream `develop` has already rewritten `src/module/players/external/xmp.cpp`, take its version. Our fix there (`State = {}`) is not needed anymore.
+
+## Comparing the sound
+
+```sh
+# Ubuntu 24.04: apt install clang libc++-dev libc++abi-dev cmake ninja-build
+cmake -S apps/foo_input_zxtune -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DFOOBAR_SDK_ROOT=<sdk>
+ninja -C build foo_host
+find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_host > new.txt
+```
+
+- Do the same for the old revision and compare the outputs with `diff`. Both should be built with the same compiler and flags, otherwise hashes can differ without a reason.
+- Every track is played for 8 seconds from the start, 2 from the middle and 1 from the start again, so changes in other places are not noticed.
+- `foo_host --set fade_in=2 <files>` plays with changed options, `--options` prints the options tree, `--info` prints the version and extensions.
+- Revisions before the one that added `foo_host` don't have it: copy `test/` and the Linux parts of `apps/foo_input_zxtune/CMakeLists.txt` and `3rdparty/openmpt/CMakeLists.txt` there.
 
 ## Fixes sent to the authors
 
@@ -81,7 +97,6 @@ All were open without replies on 2026-12-28. The same fixes are already in `cmak
 
 ## To do
 
-- [ ] Re-run macOS jobs of the [`10ead1d17` build](https://github.com/djdron/zxtune/actions/runs/52285465172) to get `fb2k-component`. Two attempts on 2026-12-28 failed, no runners were available.
 - [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: subsongs, seeking, info windows, who opens MOD/XM/IT/S3M. foobar2000: any `minigsf` or `minipsf` with its library.
 - [ ] Publish 0.0.11 on foobar2000.org, requirement for Windows is foobar2000 2.0 or newer.
 - [ ] Delete merged branches: `v2m-fix`, and `arm64ec` if its history is not needed.

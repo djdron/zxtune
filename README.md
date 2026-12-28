@@ -245,6 +245,7 @@ Use "Reload info from file(s)" for already added tracks after changing default d
 - [*] Fixed crash on some NCSF tracks
 - [*] Fixed random silence or immediate end of DTT, EMOD, FNK, LIQ, MED, STIM and STX tracks
 - [*] Fixed opening of AMF (ASYLUM) and FMT files
+- [*] Fixed playback of LIQ tracks with looped 16-bit samples
 - [+] Supported .mmd0, .mmd1, .mmd2, .mmd3, .digi, .smod and .mms extensions
 
 All features from upstream included:

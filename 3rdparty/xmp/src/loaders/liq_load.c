@@ -486,8 +486,9 @@ next_pattern:
 
 	if (b[0] == '?' && b[1] == '?' && b[2] == '?' && b[3] == '?')
 	    continue;
+	/* Damaged or truncated file, leave instrument empty */
 	if (b[0] != 'L' || b[1] != 'D' || b[2] != 'S' || b[3] != 'S')
-	    return -1;
+	    continue;
 	D_(D_WARN "INS %d: %c %c %c %c", i, b[0], b[1], b[2], b[3]);
 
 	li.version = hio_read16l(f);
@@ -530,7 +531,7 @@ next_pattern:
 	}
 
 	if (li.loopend > 0)
-	    mod->xxs[i].flg = XMP_SAMPLE_LOOP;
+	    mod->xxs[i].flg |= XMP_SAMPLE_LOOP;
 
 	/* FIXME: LDSS 1.0 have global vol == 0 ? */
 	/* if (li.gvl == 0) */

@@ -1,0 +1,107 @@
+# Handoff
+
+State of the `cmake` branch as of 2026-12-28. Update or delete this file when it gets outdated.
+
+## What this fork is for
+
+[djdron/zxtune](https://github.com/djdron/zxtune) is a fork of [vitamin-caig/zxtune](https://github.com/vitamin-caig/zxtune). Its purpose is player plugins based on the zxtune core:
+
+- `apps/foo_input_zxtune` - foobar2000 component (Windows x86, x64, arm64ec; macOS universal)
+- `apps/xmp-zxtune` - XMPlay plugin (Windows x86 only, XMPlay itself is 32-bit)
+
+All the work is in the `cmake` branch (default). Upstream uses its own makefiles, the fork adds CMake files next to them. `AGENTS.md` and `.agents` come from upstream and describe the upstream workflow.
+
+## Current state
+
+- Based on upstream `r5112` (`c94a1d16d`, 2026-10-02).
+- foobar2000 component version is 0.0.11, **not published yet** on foobar2000.org. The current release there is 0.0.10.
+- XMPlay plugin is rev.4, ported from the 2015 code. It has no options dialog, defaults are used.
+- Last code commit is `10ead1d17`. All Windows builds of it passed in `cmake`. macOS arm64 and x64 passed for the same commit in the `v2m-fix` branch, but no complete `fb2k-component` was built from it, see [CI](#ci).
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `apps/zxtune_plugin/` | Code shared by both plugins. Start here when the core API changes |
+| `.../zxtune_plugin.cmake` | Compiler options, list of core and 3rdparty libraries. Included after `project()` |
+| `.../zxtune_player.h` | Player wrapper: rendering, seeking, service creation |
+| `.../zxtune_register_plugins.cpp` | Registration of format groups |
+| `.../zxtune_file_types.cpp` | Supported extensions, built from the plugins list plus manual additions |
+| `.../zxtune_options.h` | Options interface, every plugin implements it |
+| `apps/foo_input_zxtune/src/foo_options.cpp` | Options in Preferences / Advanced / Decoding / ZXTune |
+| `apps/foo_input_zxtune/dist/` | Changelog and list of extensions, packed into the component |
+| `apps/xmp-zxtune/test/xmp_host.cpp` | Minimal XMPlay replacement: loads the DLL, plays files, checks results. Used in CI |
+
+`CMakeLists.txt` of `apps/zxtune123` and `apps/libzxtune` are stale and were not built.
+
+## Building
+
+The code is built with clang only (ClangCL on Windows). MSVC doesn't support the GNU string literal operator templates used in the core.
+
+```sh
+# foobar2000, Windows: -A Win32 | x64 | ARM64EC
+cmake -S apps/foo_input_zxtune -B build -A x64 -T ClangCL -DFOOBAR_SDK_ROOT=<sdk> -DWTL_ROOT=<wtl>
+# foobar2000, macOS
+cmake -S apps/foo_input_zxtune -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES=arm64 -DFOOBAR_SDK_ROOT=<sdk>
+# XMPlay
+cmake -S apps/xmp-zxtune -B build -A Win32 -T ClangCL -DXMPLAY_SDK_ROOT=<sdk>
+```
+
+- Runtime is static (`/MT`). SDK libraries should be built beforehand in the `Release-Static` configuration, or set `FOOBAR_SDK_CONFIG`.
+- The exact steps, including the SDK build, are in `.github/workflows`.
+
+## CI
+
+- `foo_input_zxtune.yml` builds all the platforms and packs `fb2k-component`. `xmp-zxtune.yml` builds the DLL and plays all the files from `samples` with it (at least 116 should have sound).
+- Both run on every push to any branch. A new push cancels the running build of the same branch, and a cancelled macOS job doesn't save its cache.
+- macOS jobs use the Xcode compilation cache: about 40 minutes without it, 3-10 with it. The cache depends on the Xcode version. Other branches see only their own cache and the one of the default branch. The 1 GB size limit has not been reached yet, so it's untested.
+- `macos-26-intel` runners are sometimes unavailable: jobs are cancelled after 15 minutes with "The job was not acquired by Runner of type hosted". It's not a code problem, use *Re-run failed jobs*.
+- SDK checksums are pinned in the workflows. The XMPlay SDK link always points to the latest version, so update `SDK_SHA256` when it changes.
+
+## Merging upstream
+
+1. Merge the release tag (or `develop`) into a branch made from `cmake`.
+2. Compare changed `Makefile`s of `src/*` and `3rdparty/*` with the `CMakeLists.txt` files: new sources, new libraries, defines.
+3. Fix API calls in `apps/zxtune_plugin`, then in both plugins.
+4. Register new format groups in `zxtune_register_plugins.cpp`, check the extensions.
+5. Update version strings ("based on r..."), `README.md` and `dist/changelog.txt`.
+6. Compare the sound of `samples` before and after.
+
+Expected conflict: upstream `develop` has already rewritten `src/module/players/external/xmp.cpp`, take its version. Our fix there (`State = {}`) is not needed anymore.
+
+## Fixes sent to the authors
+
+| Pull request | Contents |
+|---|---|
+| [vitamin-caig/zxtune#2313](https://github.com/vitamin-caig/zxtune/pull/2313) | NCSF crash, AMF (ASYLUM) and FMT detection, LIQ samples, V2M sound. Branch `upstream-fixes`, keep it until the PR is closed |
+| [farbrausch/fr_public#110](https://github.com/farbrausch/fr_public/pull/110) | V2M FM oscillators |
+| [jgilje/v2m-player#24](https://github.com/jgilje/v2m-player/pull/24) | V2M FM oscillators |
+
+All were open without replies on 2026-12-28. The same fixes are already in `cmake`.
+
+## To do
+
+- [ ] Re-run macOS jobs of the [`10ead1d17` build](https://github.com/djdron/zxtune/actions/runs/52285465172) to get `fb2k-component`. Two attempts on 2026-12-28 failed, no runners were available.
+- [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: subsongs, seeking, info windows, who opens MOD/XM/IT/S3M. foobar2000: any `minigsf` or `minipsf` with its library.
+- [ ] Publish 0.0.11 on foobar2000.org, requirement for Windows is foobar2000 2.0 or newer.
+- [ ] Delete merged branches: `v2m-fix`, and `arm64ec` if its history is not needed.
+
+## Ideas
+
+- **Stereo separation**, [issue #2](https://github.com/djdron/zxtune/issues/2). Plan: one option, 0-100 %, default 100 (sound is unchanged), mid/side mix of the final output in `zxtune_player.h`. No code yet. openmpt already narrows MOD to about 25/75. Really hard panned are digital ZX Spectrum formats (CHI, SQD, STR) and some DSM and AMF files. It's worth asking the reporter which formats he listens to.
+- **Options dialog for XMPlay**: `XMPIN_FLAG_OPTIONS` and the `Options` field in the SDK.
+- **GT2** (Graoumf Tracker 2): openmpt can play it, zxtune doesn't detect it.
+
+## Known issues
+
+- One FTM (`slow sing slow.ftm`) and one HVL (`top gun anthem (2nd version).hvl`) from Modland are rejected by the core, the reason is unknown.
+- Two KSS files from Modland (`penguin.kss`, `un peu de jarre.kss`) are silent.
+- V2M bass is up to 0.4 dB louder than the original synth in some tracks.
+- foobar2000 plugin drops the last incomplete block of a track (up to 23 ms).
+- Not tested, no files found: DTT, J2B, RMT, STIM, STX.
+
+## Test files
+
+- [Modland](https://ftp.modland.com/pub/modules/), index of all the files is in [allmods.zip](https://ftp.modland.com/allmods.zip).
+- Console rips: `psf`, `psf2`, `usf`, `gsf`, `2sf`, `ssf`, `dsf`, `s98` subdomains of joshw.info.
+- V2M reference is the original `v2/synth.asm` from [farbrausch/fr_public](https://github.com/farbrausch/fr_public). It can be assembled with nasm as 32-bit code and linked instead of `synth_core.cpp`.

@@ -158,10 +158,6 @@ namespace ZXTune
       bool result = false;
       for (auto index : xrange(container.TracksCount()))
       {
-        if (!container.HasTrack(index))
-        {
-          continue;
-        }
         const auto subData = CreateSubtrackLocation(inputData, inputData->GetData(), index);
         if (ProcessSubtrack(params, *subData, ChangedTrackIndexAdapter(container, index), callback))
         {

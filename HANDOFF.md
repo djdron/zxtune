@@ -115,7 +115,7 @@ All were open without replies on 2026-12-28. The same fixes are already in `cmak
 
 ## Known issues
 
-- Old KSS files (`KSCC` signature) don't store tracks count. All 256 are checked by `src/module/players/external/gme_kss.cpp`: it runs the player code for 12 seconds of every track without sound synthesis and skips silent, repeated and hung ones. Sound effects are still in the list and have the default duration. It usually takes 0.2 s, up to 5 s for some files.
+- Old KSS files (`KSCC` signature) don't store tracks count, so all 256 are shown. About 3/4 of them are empty, repeated or garbage. Searching for the real ones was tried and rejected: it requires running the player code of every track, 0.25 s per file and up to 6 s, too slow for scanning.
 - V2M files of format v5 and older have 1-2.5 dB less bass than in the original demos (6 dB for `fr027`), other differences are possible too. They are converted to v6 and played by the v6 engine, which has DC filters that the old ones didn't have. See ideas.
 - Not tested, no files found: DTT, J2B, STIM, STX.
 

@@ -13,7 +13,6 @@
 #include "core/plugins/players/multitrack_plugin.h"
 #include "core/plugins/players/plugin.h"
 #include "module/players/external/gme.h"
-#include "module/players/external/gme_kss.h"
 
 #include "binary/container_base.h"
 #include "core/plugin_attrs.h"
@@ -23,38 +22,31 @@
 #include "make_ptr.h"
 #include "string_view.h"
 
-#include <mutex>
-#include <vector>
-
 namespace ZXTune::GME
 {
-  // KSCC files contain up to 256 tracks, but there is no real count
+  // Real tracks count is not stored in KSCC files, so all the possible ones are available
   class KSSContainer : public Binary::BaseContainer<Formats::Multitrack::Container, Formats::Chiptune::Container>
   {
   public:
     explicit KSSContainer(Formats::Chiptune::Container::Ptr delegate)
       : BaseContainer(std::move(delegate))
+      , Crc(Delegate->Checksum())
+      , FixedCrc(Delegate->FixedChecksum())
     {}
 
     uint_t Checksum() const override
     {
-      return Delegate->Checksum();
+      return Crc;
     }
 
     uint_t FixedChecksum() const override
     {
-      return Delegate->FixedChecksum();
+      return FixedCrc;
     }
 
     uint_t TracksCount() const override
     {
-      return Module::GME::MAX_KSS_TRACKS;
-    }
-
-    bool HasTrack(uint_t index) const override
-    {
-      std::call_once(SearchFlag, [this]() { Tracks = Module::GME::FindKssTracks(*Delegate); });
-      return index < Tracks.size() && Tracks[index];
+      return 256;
     }
 
     uint_t StartTrackIndex() const override
@@ -63,8 +55,9 @@ namespace ZXTune::GME
     }
 
   private:
-    mutable std::once_flag SearchFlag;
-    mutable std::vector<bool> Tracks;
+    // requested for every track
+    const uint_t Crc;
+    const uint_t FixedCrc;
   };
 
   class KSSDecoder : public Formats::Multitrack::Decoder

@@ -16,7 +16,7 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 - Based on upstream `r5112` (`c94a1d16d`, 2026-10-02).
 - foobar2000 component version is 0.0.11, **not published yet** on foobar2000.org. The current release there is 0.0.10.
 - XMPlay plugin is rev.4, ported from the 2015 code. It has no options dialog, defaults are used.
-- `fb2k-component` with all the fixes for all the platforms is built from `10ead1d17`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52285465172).
+- The last complete `fb2k-component` is built from `10ead1d17`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52285465172). It doesn't have the later fixes (SAP, HVL, KSS, long FTM and others), so a newer build is needed for the release.
 
 ## Layout
 
@@ -94,17 +94,19 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 
 | Pull request | Contents |
 |---|---|
-| [vitamin-caig/zxtune#2313](https://github.com/vitamin-caig/zxtune/pull/2313) | NCSF crash, AMF (ASYLUM) and FMT detection, LIQ samples, V2M sound, SAP opening, silent KSS. Branch `upstream-fixes`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2313](https://github.com/vitamin-caig/zxtune/pull/2313) | NCSF crash, AMF (ASYLUM) and FMT detection, LIQ samples, V2M sound, silent KSS. Branch `upstream-fixes`, keep it until the PR is closed. Reviewed on 2026-12-28, the requested changes are done |
+| [pfusik/asap#6](https://github.com/pfusik/asap/pull/6) | Opening of SAP files calling SETVBV and with CR line ends. In `cmake` it is patched directly in the generated `3rdparty/asap/asap.c`, don't lose it when ASAP is updated from upstream |
 | [farbrausch/fr_public#110](https://github.com/farbrausch/fr_public/pull/110) | V2M FM oscillators |
-| [jgilje/v2m-player#24](https://github.com/jgilje/v2m-player/pull/24) | V2M FM oscillators |
+| [jgilje/v2m-player#24](https://github.com/jgilje/v2m-player/pull/24) | V2M FM oscillators, merged |
 
-All were open without replies on 2026-12-28. The same fixes are already in `cmake`.
+The same fixes are already in `cmake`.
 
 ## To do
 
 - [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: subsongs, seeking, info windows, who opens MOD/XM/IT/S3M. foobar2000: any `minigsf` or `minipsf` with its library.
 - [ ] Publish 0.0.11 on foobar2000.org, requirement for Windows is foobar2000 2.0 or newer.
-- [ ] Delete merged branches: `v2m-fix`, and `arm64ec` if its history is not needed.
+- [ ] Get `fb2k-component` from the latest `cmake` build, re-run failed macOS jobs if there were no runners.
+- [ ] Delete merged branches: `v2m-fix`, `sap-fix`, `hvl-ftm-fix`, `kss-tracks`, `pr-2313-review`, and `arm64ec` if its history is not needed.
 
 ## Ideas
 

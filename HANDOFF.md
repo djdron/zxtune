@@ -69,7 +69,11 @@ cmake -S apps/xmp-zxtune -B build -A Win32 -T ClangCL -DXMPLAY_SDK_ROOT=<sdk>
 5. Update version strings ("based on r..."), `README.md` and `dist/changelog.txt`.
 6. [Compare the sound](#comparing-the-sound) of `samples` before and after.
 
-Expected conflict: upstream `develop` has already rewritten `src/module/players/external/xmp.cpp`, take its version. Our fix there (`State = {}`) is not needed anymore.
+Expected conflicts, take the upstream versions:
+
+- `src/module/players/external/xmp.cpp` is rewritten in `develop`, our fix (`State = {}`) is not needed anymore.
+- `src/module/players/external/openmpt.cpp` is rewritten too, but `MAX_DURATION` is still 1 hour there. Set 2 hours again, `slow sing slow.ftm` from Modland is 80 minutes long.
+- `src/formats/chiptune/digital/abysshighestexperience.cpp` is already the same as in `develop`.
 
 ## Comparing the sound
 
@@ -81,6 +85,7 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 ```
 
 - Do the same for the old revision and compare the outputs with `diff`. Both should be built with the same compiler and flags, otherwise hashes can differ without a reason.
+- openmpt uses one random generator for dithering and random effects, so hash of a module can depend on the files played before it. Run `foo_host` for every file separately (`xargs -0 -n 1`) if the list of files is changed. A few modules with random effects still differ when the number of openmpt calls changes.
 - Every track is played for 8 seconds from the start, 2 from the middle and 1 from the start again, so changes in other places are not noticed.
 - `foo_host --set fade_in=2 <files>` plays with changed options, `--options` prints the options tree, `--info` prints the version and extensions.
 - Revisions before the one that added `foo_host` don't have it: copy `test/` and the Linux parts of `apps/foo_input_zxtune/CMakeLists.txt` and `3rdparty/openmpt/CMakeLists.txt` there.
@@ -109,7 +114,6 @@ All were open without replies on 2026-12-28. The same fixes are already in `cmak
 
 ## Known issues
 
-- One FTM (`slow sing slow.ftm`) and one HVL (`top gun anthem (2nd version).hvl`) from Modland are rejected by the core, the reason is unknown.
 - Two KSS files from Modland (`penguin.kss`, `un peu de jarre.kss`) are silent.
 - V2M bass is up to 0.4 dB louder than the original synth in some tracks.
 - foobar2000 plugin drops the last incomplete block of a track (up to 23 ms).

@@ -55,27 +55,14 @@ namespace Module::MPT
     return {.Duration = duration, .LoopDuration = duration /*TODO*/, .Track = std::move(track)};
   }
 
-  std::vector<double> GetPositionPoints(openmpt::module& track)
-  {
-    const auto positions = track.get_num_orders();
-    std::vector<double> result(positions);
-    for (std::int32_t pos = 0; pos < positions; ++pos)
-    {
-      result[pos] = track.set_position_order_row(pos, 0);
-      Dbg("pos[{}] = {:.2f}s", pos, result[pos]);
-    }
-    track.set_position_order_row(0, 0);
-    return result;
-  }
-
   class TrackState
   {
   public:
     explicit TrackState(openmpt::module_ext& track)
       : Track(track)
       , TotalDuration(Track.get_duration_seconds())
-      , Positions(GetPositionPoints(track))
     {
+      track.set_position_order_row(0, 0);
       Reset();
     }
 
@@ -108,9 +95,12 @@ namespace Module::MPT
       if (Current.Time - AllLoopsDuration > TotalDuration)
       {
         ++LoopsDone;
-        AllLoopsDuration = Current.Time - Positions[Current.Position];
-        Dbg("Detected loop to {} at {:.2f}s, {} total loops done ({:.2f}s)", Current.Position,
-            Positions[Current.Position], LoopsDone, AllLoopsDuration);
+        // calculated on demand, since it's too slow to do it for all the positions of long modules
+        const auto position = Track.get_time_at_position(static_cast<std::int32_t>(Current.Position), 0);
+        const auto start = position >= 0 ? position : TotalDuration;
+        AllLoopsDuration = Current.Time - start;
+        Dbg("Detected loop to {} at {:.2f}s, {} total loops done ({:.2f}s)", Current.Position, start, LoopsDone,
+            AllLoopsDuration);
       }
     }
 
@@ -130,7 +120,6 @@ namespace Module::MPT
   private:
     const openmpt::module_ext& Track;
     const double TotalDuration;
-    const std::vector<double> Positions;
     uint_t LoopsDone = 0;
     double AllLoopsDuration = 0.0;
 
@@ -307,7 +296,7 @@ namespace Module::MPT
   }
 
   const double MIN_DURATION = 0.1;
-  const double MAX_DURATION = 3600;  // 1 hour
+  const double MAX_DURATION = 7200;  // 2 hours, see "slow sing slow.ftm" with 63 repeats of the main part
 
   class Factory : public ExternalParsingFactory
   {

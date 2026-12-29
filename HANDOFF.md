@@ -1,6 +1,6 @@
 # Handoff
 
-State of the `cmake` branch as of 2026-12-28. Update or delete this file when it gets outdated.
+State of the `cmake` branch as of 2026-12-29. Update or delete this file when it gets outdated.
 
 ## What this fork is for
 
@@ -16,7 +16,7 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 - Based on upstream `r5112` (`c94a1d16d`, 2026-10-02).
 - foobar2000 component version is 0.0.11, **not published yet** on foobar2000.org. The current release there is 0.0.10.
 - XMPlay plugin is rev.4, ported from the 2015 code. It has no options dialog, defaults are used.
-- The last complete `fb2k-component` is built from `10ead1d17`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52285465172). It doesn't have the later fixes (SAP, HVL, KSS, long FTM and others), so a newer build is needed for the release.
+- The `fb2k-component` for the release is built from `b326c0586`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52417192755). Only this file was changed after it.
 
 ## Layout
 
@@ -92,9 +92,12 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 
 ## Fixes sent to the authors
 
-| Pull request | Contents |
+| Pull request or issue | Contents |
 |---|---|
 | [vitamin-caig/zxtune#2313](https://github.com/vitamin-caig/zxtune/pull/2313) | NCSF crash, AMF (ASYLUM) and FMT detection, LIQ samples, V2M sound, silent KSS. Branch `upstream-fixes`, keep it until the PR is closed. Reviewed on 2026-12-28, the requested changes are done |
+| [vitamin-caig/zxtune#2316](https://github.com/vitamin-caig/zxtune/pull/2316) | All the tracks of multitrack SAP files, wrong sound after seeking back. Branch `upstream-sap`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2317](https://github.com/vitamin-caig/zxtune/pull/2317) | Silent HES files from CD games, write past the end of buffer in HES ADPCM. Branch `upstream-hes`, keep it until the PR is closed |
+| [libgme#182](https://github.com/libgme/game-music-emu/issues/182), [libgme#183](https://github.com/libgme/game-music-emu/issues/183) | Issues about the same HES problems in upstream GME, where ADPCM is not connected to the output at all. Don't send patches there: `AGENTS.md` of libgme forbids AI-generated code |
 | [pfusik/asap#6](https://github.com/pfusik/asap/pull/6) | **Rejected**: the author thinks that broken files should be fixed instead of the player. Opening of SAP files calling SETVBV and with CR line ends. In `cmake` it is patched directly in the generated `3rdparty/asap/asap.c`, don't lose it when ASAP is updated from upstream |
 | [farbrausch/fr_public#110](https://github.com/farbrausch/fr_public/pull/110) | V2M FM oscillators |
 | [jgilje/v2m-player#24](https://github.com/jgilje/v2m-player/pull/24) | V2M FM oscillators, merged |
@@ -104,9 +107,8 @@ The same fixes are already in `cmake`.
 ## To do
 
 - [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: subsongs, seeking, info windows, who opens MOD/XM/IT/S3M. foobar2000: any `minigsf` or `minipsf` with its library.
-- [ ] Publish 0.0.11 on foobar2000.org, requirement for Windows is foobar2000 2.0 or newer.
-- [ ] Get `fb2k-component` from the latest `cmake` build, re-run failed macOS jobs if there were no runners.
-- [ ] Delete merged branches: `v2m-fix`, `sap-fix`, `hvl-ftm-fix`, `kss-tracks`, `pr-2313-review`, and `arm64ec` if its history is not needed.
+- [ ] Publish 0.0.11 on foobar2000.org (see the build above), requirement for Windows is foobar2000 2.0 or newer.
+- [ ] Delete merged branches: `v2m-fix`, `sap-fix`, `hvl-ftm-fix`, `kss-tracks`, `pr-2313-review`, `more-tests`, `sap-tracks`, and `arm64ec` if its history is not needed.
 
 ## Ideas
 
@@ -121,7 +123,7 @@ The same fixes are already in `cmake`.
 - V2M files of format v5 and older have 1-2.5 dB less bass than in the original demos (6 dB for `fr027`), other differences are possible too. They are converted to v6 and played by the v6 engine, which has DC filters that the old ones didn't have. See ideas.
 - HES files don't store tracks count too, so all 256 are shown (32 before). All 421 HES files from Modland were checked (6 s of every track), the only silent one is `final lap twin.hes`: its player starts the track and stops it in the same frame, because the variable at `$25A9` is not set by the rip and is 0 in cleared memory (with `$7F` there it plays). It's a problem of the rip, not fixed. `cychorider.hes` has only one track.
 - Atari files were checked with the whole [ASMA](https://asma.atari.org/) collection of 2025-12-20: ASAP loads all 6323 SAP. Three of them (`Greenmon`, `Hello`, `Ray` by Artur Jurgawka) have an empty second track, it is empty in the files.
-- Banks with HES data are writable now (`Hes_Core::set_mmr`), because data of CD games is loaded to RAM. HuCard games have ROM there, but the file doesn't say which one it is. Only sound of wrong track numbers was changed by that.
+- Banks with HES data are writable now (`Hes_Core::set_mmr`), because data of CD games is loaded to RAM. HuCard games have ROM there, but the file doesn't say which one it is. Some tracks of about 25 other files sound different because of that, almost all of them have high (wrong) numbers.
 - Not supported variants found on Modland: Startrekker AM modules (synthetic instruments are in separate `.nt` files, so tracks are silent), GYM packed with `EZPK`, `waltz.cop` with an unknown Sam Coupe player, MMD3 without samples.
 - Not tested, no files found: DTT, J2B, STIM, STX.
 

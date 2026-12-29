@@ -252,6 +252,9 @@ Use "Reload info from file(s)" for already added tracks after changing default d
 - [*] Fixed wrong sound or crash after seeking back in some SAP tracks
 - [*] Fixed click at the start of some GSF tracks and rest of the previous sound after seeking back
 - [*] Fixed short burst of full volume sound at the end of tracks with fadeout (GSF, PSF, SPC etc.)
+- [*] Fixed hang after seeking to the very end of track (most of formats)
+- [*] Fixed seeking in NSF, NSFE, GBS, KSS, HES and GYM (got to the half of the requested position) and SID (got twice as far)
+- [*] Fixed usage of freed memory while opening VGM and S98 files
 - [+] All the tracks of KSS, HES and SAP files are available
 - [*] Tracks up to 4 hours are supported for tracker formats, long ones are started faster
 - [*] The last 23 ms of tracks are not dropped anymore

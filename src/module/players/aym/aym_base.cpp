@@ -60,7 +60,9 @@ namespace Module
         Device->Reset();
         LastChunk.TimeStamp = {};
       }
-      while (Iterator->GetState().At < request)
+      // Stop at the end, position is never reached after the loop
+      const auto loops = Iterator->GetState().LoopCount;
+      while (Iterator->GetState().At < request && Iterator->GetState().LoopCount == loops)
       {
         TransferChunk();
         Iterator->NextFrame();

@@ -62,7 +62,10 @@ namespace Module::Wav
     {
       State.Seek(request);
       const auto aligned = Tune->Seek(State.AtSample());
-      State.SeekAtSample(aligned);
+      if (!State.LoopCount())
+      {
+        State.SeekAtSample(aligned);
+      }
     }
 
   private:

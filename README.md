@@ -250,6 +250,7 @@ Use "Reload info from file(s)" for already added tracks after changing default d
 - [*] Fixed silent KSS files (MoonBlaster music and others)
 - [*] Fixed silent HES files from CD games (Cal II, Xak I & II) and memory corruption on some HES tracks
 - [*] Fixed wrong sound or crash after seeking back in some SAP tracks
+- [*] Fixed click at the start of some GSF tracks and rest of the previous sound after seeking back
 - [+] All the tracks of KSS, HES and SAP files are available
 - [*] Tracks up to 4 hours are supported for tracker formats, long ones are started faster
 - [*] The last 23 ms of tracks are not dropped anymore

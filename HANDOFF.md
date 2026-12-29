@@ -16,7 +16,7 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 - Based on upstream `r5112` (`c94a1d16d`, 2026-10-02).
 - foobar2000 component version is 0.0.11, **not published yet** on foobar2000.org. The current release there is 0.0.10.
 - XMPlay plugin is rev.4, ported from the 2015 code. It has no options dialog, defaults are used.
-- The `fb2k-component` for the release is built from `dedf84f73`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52556101442). Only this file was changed after it.
+- The `fb2k-component` for the release is built from `fd324a7e6`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52594217287). Only this file was changed after it.
 
 ## Layout
 
@@ -125,7 +125,7 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 
 - [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: seeking to the very end of track (it hung once in Contra Advance minigsf, fixed in `dedf84f73`), seeking in SID and NSF, subsongs, info windows, who opens MOD/XM/IT/S3M. foobar2000: a playlist made with 0.0.10. Already checked in foobar2000: V2M, SAP, HES, minigsf (in a folder and in 7z), preferences, no noise between GSF tracks. A piece of the previous track in XMPlay with Bluetooth headphones is not a plugin problem: it happens with mp3 and flac too.
 - [ ] Publish 0.0.11 on foobar2000.org (see the build above), requirement for Windows is foobar2000 2.0 or newer.
-- [ ] Delete the `arm64ec` branch if its history is not needed (5 commits which are not in `cmake`).
+- [ ] Delete the merged `win7` branch, and `arm64ec` if its history is not needed (5 commits which are not in `cmake`).
 
 ## Ideas
 

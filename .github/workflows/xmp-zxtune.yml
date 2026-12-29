@@ -5,12 +5,18 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+  # see release.yml
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: xmp-zxtune-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -29,6 +35,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/cache@v6
         with:

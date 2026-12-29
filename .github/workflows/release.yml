@@ -1,0 +1,148 @@
+name: release
+
+# Builds a plugin and publishes it in GitHub releases:
+#   foo_input_zxtune-0.0.12 - foobar2000 component
+#   xmp-zxtune-rev5 - XMPlay plugin
+# Manual run is for tags that already exist. If id of a finished build is specified, its files are published as is.
+on:
+  push:
+    tags: ['foo_input_zxtune-*', 'xmp-zxtune-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag
+        required: true
+      run_id:
+        description: Id of the finished build of the same commit (from its URL). Empty - build again
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Check tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+      RUN_ID: ${{ inputs.run_id }}
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      plugin: ${{ steps.check.outputs.plugin }}
+      sha: ${{ steps.check.outputs.sha }}
+      title: ${{ steps.check.outputs.title }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+
+      - name: Check version
+        id: check
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          sha=$(git rev-parse HEAD)
+          case "$TAG" in
+            foo_input_zxtune-*)
+              plugin=foo_input_zxtune
+              version=${TAG#foo_input_zxtune-}
+              title="foobar2000 component $version"
+              grep -qF "DECLARE_COMPONENT_VERSION(\"ZXTune Decoders\", \"$version\"" apps/foo_input_zxtune/src/foo_input_zxtune.cpp || fail "Version in foo_input_zxtune.cpp is not $version"
+              [ "$(tr -d '\r"' < apps/foo_input_zxtune/CMakeLists.txt | grep -cE "MACOSX_BUNDLE_.*VERSION.* ${version//./\\.}$")" = 2 ] || fail "Version in CMakeLists.txt is not $version"
+              tr -d '\r' < README.md | awk -v v="## $version" '$0 == v { on = 1; next } on && /^(## |Previous versions)/ { exit } on' > notes.md
+              grep -q '^- ' notes.md || fail "No changes of $version in README.md"
+              ;;
+            xmp-zxtune-rev*)
+              plugin=xmp-zxtune
+              version=${TAG#xmp-zxtune-rev}
+              title="XMPlay plugin rev.$version"
+              grep -qF "\"ZXTune Player (rev.$version)\"" apps/xmp-zxtune/src/xmp_zxtune.cpp || fail "Version in xmp_zxtune.cpp is not rev.$version"
+              echo "XMPlay plugin based on zxtune $(sed -n 's/^"based on \(r[0-9]*\).*/\1/p' apps/xmp-zxtune/src/xmp_zxtune.cpp). Copy \`xmp-zxtune.dll\` to the folder of XMPlay." > notes.md
+              ;;
+            *) fail "Unknown tag $TAG" ;;
+          esac
+          if [ -n "$RUN_ID" ]; then
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '"\(.name) \(.conclusion) \(.head_sha)"')
+            [ "$run" = "$plugin success $sha" ] || fail "Build $RUN_ID ($run) is not a successful build of $plugin from $sha"
+          fi
+          printf '%s\n' "tag=$TAG" "plugin=$plugin" "sha=$sha" "title=$title" >> "$GITHUB_OUTPUT"
+          cat notes.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: notes.md
+
+  foobar2000:
+    needs: check
+    if: ${{ needs.check.outputs.plugin == 'foo_input_zxtune' && !inputs.run_id }}
+    uses: ./.github/workflows/foo_input_zxtune.yml
+    with:
+      ref: ${{ needs.check.outputs.sha }}
+
+  xmplay:
+    needs: check
+    if: ${{ needs.check.outputs.plugin == 'xmp-zxtune' && !inputs.run_id }}
+    uses: ./.github/workflows/xmp-zxtune.yml
+    with:
+      ref: ${{ needs.check.outputs.sha }}
+
+  publish:
+    name: Publish
+    needs: [check, foobar2000, xmplay]
+    # builds can be skipped, but not failed
+    if: ${{ !cancelled() && needs.check.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.check.outputs.tag }}
+      TITLE: ${{ needs.check.outputs.title }}
+      PLUGIN: ${{ needs.check.outputs.plugin }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ needs.check.outputs.plugin == 'xmp-zxtune' && 'xmp-zxtune' || 'foo_input_zxtune.fb2k-component' }}
+          merge-multiple: true
+          path: in
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Prepare files
+        run: |
+          find in -type f | xargs ls -la
+          mkdir out
+          if [ "$PLUGIN" = xmp-zxtune ]; then
+            zip -9 -j "out/$TAG.zip" in/xmp-zxtune.dll
+          else
+            cp in/foo_input_zxtune.fb2k-component "out/$TAG.fb2k-component"
+          fi
+          for f in out/*; do unzip -tq "$f"; done
+          sha256sum out/*
+          cat notes.md
+
+      - name: Publish release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* --verify-tag --title "$TITLE" --notes-file notes.md
+          fi
+          echo "::notice title=release::$(gh release view "$TAG" --json url --jq .url)"

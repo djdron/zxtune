@@ -5,12 +5,18 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+  # see release.yml
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: foo_input_zxtune-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -38,6 +44,8 @@ jobs:
           - { name: arm64ec, platform: ARM64EC }
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/cache@v6
         with:
@@ -135,6 +143,8 @@ jobs:
         COMPILATION_CACHE_ENABLE_DIAGNOSTIC_REMARKS=YES
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - uses: actions/cache@v6
         with:
@@ -249,6 +259,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           sparse-checkout: apps/foo_input_zxtune/dist
 
       - uses: actions/download-artifact@v8

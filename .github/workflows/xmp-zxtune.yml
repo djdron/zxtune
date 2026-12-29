@@ -61,6 +61,7 @@ jobs:
           "::notice title=xmp-zxtune.dll::$(($summary | ForEach-Object { $_.Line.Trim() }) -join '%0A')"
           if (!($info | Select-String 'machine \(x86\)')) { throw 'Wrong architecture' }
           if (!($info | Select-String ' XMPIN_GetInterface')) { throw 'Plugin entry point is not exported' }
+          .github/scripts/check_win7.ps1 $dumpbin build\Release\xmp-zxtune.dll 'xmp-zxtune.dll'
 
       - name: Play samples
         run: |

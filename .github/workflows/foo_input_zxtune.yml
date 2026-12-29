@@ -102,6 +102,8 @@ jobs:
           $hybrid = [bool]($info | Select-String 'CHPE|Hybrid' | Select-String -NotMatch ' 0+ ')
           if ($hybrid -ne ('${{ matrix.name }}' -eq 'arm64ec')) { throw "Unexpected hybrid metadata state: $hybrid" }
           if (!($info | Select-String 'foobar2000_get_interface')) { throw 'Plugin entry point is not exported' }
+          # arm64ec requires Windows 11 anyway
+          if ('${{ matrix.name }}' -ne 'arm64ec') { .github/scripts/check_win7.ps1 $dumpbin build\Release\foo_input_zxtune.dll '${{ matrix.name }}' }
 
       - name: Report errors
         if: failure()

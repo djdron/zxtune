@@ -149,12 +149,13 @@ namespace Module
         return {};
       }
       const auto posBefore = state.At;
+      const auto loopsBefore = state.LoopCount;
       auto data = Delegate->Render();
       if (Silence.Detected(data))
       {
         return {};
       }
-      Gainer->SetGain(CalculateGain(posBefore));
+      Gainer->SetGain(CalculateGain(posBefore, loopsBefore));
       return Gainer->Apply(std::move(data));
     }
 
@@ -184,23 +185,20 @@ namespace Module
       }
     }
 
-    Sound::Gain::Type CalculateGain(Time::AtMillisecond posBefore)
+    Sound::Gain::Type CalculateGain(Time::AtMillisecond posBefore, uint_t loopsBefore) const
     {
       if (!Fading.IsValid())
       {
         return Preamp;
       }
-      // Invariants:
-      // if doneLoops == 0 then always posAfter > posBefore
-      const auto& state = Delegate->GetState();
-      const auto posAfter = state.At;
-      const auto doneLoops = state.LoopCount;
-      const auto lastIteration = !Loop(doneLoops + 1);
+      // The last frame of iteration still belongs to it, despite that position is already after the loop
+      const auto posAfter = std::max(posBefore, Delegate->GetState().At);
+      const auto lastIteration = !Loop(loopsBefore + 1);
 
       // If looped, do not allow fadein
       // to avoid absolute silence
-      const auto part1 = doneLoops ? Preamp : Fading.GetFadein(Preamp, posAfter);
-      return lastIteration ? Fading.GetFadeout(part1, std::min(posBefore, posAfter)) : part1;
+      const auto part1 = loopsBefore ? Preamp : Fading.GetFadein(Preamp, posAfter);
+      return lastIteration ? Fading.GetFadeout(part1, posBefore) : part1;
     }
 
   private:

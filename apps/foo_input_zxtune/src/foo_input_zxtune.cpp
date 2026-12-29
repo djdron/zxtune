@@ -79,6 +79,20 @@ VALIDATE_COMPONENT_FILENAME("foo_input_zxtune.dll");
 
 extern const GUID preferences_guid;
 
+// core errors are not std::exception, so player can't handle them
+template<class F>
+static auto TranslateErrors(F&& f)
+{
+	try
+	{
+		return f();
+	}
+	catch(const Error& e)
+	{
+		pfc::throw_exception_with_message<exception_io_data>(e.GetText().c_str());
+	}
+}
+
 // No inheritance. Our methods get called over input framework templates. See input_singletrack_impl for descriptions of what each method does.
 class input_zxtune : public input_stubs
 {
@@ -224,7 +238,7 @@ void input_zxtune::ParseModules(abort_callback& p_abort)
 
 	ModuleDetector md(&input_modules, p_abort, m_file_path);
 
-	ZXTune::GetService().DetectModules(input_file, md);
+	TranslateErrors([&] { ZXTune::GetService().DetectModules(input_file, md); });
 	if(input_modules.empty())
 	{
 		input_file.reset();
@@ -238,7 +252,7 @@ Module::Holder::Ptr input_zxtune::OpenModule(const std::string& subname, abort_c
 	{
 		result = ZXTune::GetService().OpenModule(input_file, subname, Parameters::Container::Create());
 	}
-	catch(const Error&) //not a std::exception, so player can't handle it
+	catch(const Error&)
 	{
 	}
 	if(!result && subname.empty())
@@ -247,6 +261,14 @@ Module::Holder::Ptr input_zxtune::OpenModule(const std::string& subname, abort_c
 		ParseModules(p_abort);
 		result = input_modules.front().module;
 		input_modules.clear();
+	}
+	if(result && subname.empty())
+	{
+		if(const auto files = dynamic_cast<const Module::AdditionalFiles*>(result.get()))
+		{
+			FoobarFilesSource ffs(p_abort, m_file_path);
+			TranslateErrors([&] { Module::ResolveAdditionalFiles(ffs, *files); });
+		}
 	}
 	return result;
 }
@@ -299,8 +321,8 @@ void input_zxtune::get_info(t_uint32 p_subsong, file_info & p_info,abort_callbac
 			idx = input_modules.size();
 		if(idx)
 			--idx;
-		mi = input_modules[idx].module->GetModuleInformation();
-		props = input_modules[idx].module->GetModuleProperties();
+		const auto& m = input_modules[idx].module;
+		TranslateErrors([&] { mi = m->GetModuleInformation(); props = m->GetModuleProperties(); });
 		subname = input_modules[idx].subname;
 		if(!subname.empty())
 			p_info.meta_set(ZXTUNE_SUBNAME, subname.c_str());
@@ -314,8 +336,7 @@ void input_zxtune::get_info(t_uint32 p_subsong, file_info & p_info,abort_callbac
 		if(!m)
 			throw exception_io_unsupported_format();
 
-		mi = m->GetModuleInformation();
-		props = m->GetModuleProperties();
+		TranslateErrors([&] { mi = m->GetModuleInformation(); props = m->GetModuleProperties(); });
 	}
 
 	double len = mi.Duration.CastTo<Time::Microsecond>().Get()/1e6;
@@ -360,16 +381,7 @@ void input_zxtune::decode_initialize(t_uint32 p_subsong, unsigned p_flags, abort
 	if(!input_module)
 		throw exception_io_unsupported_format(); 
 
-	if(subname.empty())
-	{
-		if(const auto files = dynamic_cast<const Module::AdditionalFiles*>(input_module.get()))
-		{
-			FoobarFilesSource ffs(p_abort, m_file_path);
-			Module::ResolveAdditionalFiles(ffs, *files);
-		}
-	}
-
-	input_player = ZXTune::PlayerWrapper::Create(*input_module);
+	input_player = TranslateErrors([&] { return ZXTune::PlayerWrapper::Create(*input_module); });
 	input_eof = false;
 	if(!input_player)
 		throw exception_io_unsupported_format();
@@ -394,15 +406,7 @@ bool input_zxtune::decode_run(audio_chunk & p_chunk,abort_callback & p_abort)
 	enum { deltaread = 1024 };
 	if(input_eof) return false;
 	m_buffer.set_size(deltaread * raw_total_sample_width);
-	t_size deltaread_done = 0;
-	try
-	{
-		deltaread_done = input_player->RenderSound(reinterpret_cast<Sound::Sample*>(m_buffer.get_ptr()), deltaread);
-	}
-	catch(const Error& e) //not a std::exception, so player can't handle it
-	{
-		pfc::throw_exception_with_message<exception_io_data>(e.GetText().c_str());
-	}
+	t_size deltaread_done = TranslateErrors([&] { return input_player->RenderSound(reinterpret_cast<Sound::Sample*>(m_buffer.get_ptr()), deltaread); });
 	if(deltaread_done == 0) return false;//EOF
 	p_chunk.set_data_fixedpoint(m_buffer.get_ptr(),deltaread_done * raw_total_sample_width,raw_sample_rate,raw_channels,raw_bits_per_sample,audio_chunk::g_guess_channel_config(raw_channels));
 	input_eof = deltaread_done != deltaread; // the last chunk may be incomplete, EOF is reported by the next call
@@ -410,14 +414,7 @@ bool input_zxtune::decode_run(audio_chunk & p_chunk,abort_callback & p_abort)
 }
 void input_zxtune::decode_seek(double p_seconds,abort_callback & p_abort)
 {
-	try
-	{
-		input_player->Seek(p_seconds);
-	}
-	catch(const Error& e) //not a std::exception, so player can't handle it
-	{
-		pfc::throw_exception_with_message<exception_io_data>(e.GetText().c_str());
-	}
+	TranslateErrors([&] { input_player->Seek(p_seconds); });
 	input_eof = false;
 }
 bool input_zxtune::g_is_our_path(const char* p_path, const char* p_extension)

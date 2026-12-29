@@ -352,6 +352,10 @@ static void PlayTrack(const input_entry::ptr& input, const char* path, unsigned 
 	abort_callback_dummy abort;
 	input_decoder::ptr decoder;
 	input->open_for_decoding(decoder, HostFile::Open(path), path, abort);
+	// the real player may do it too
+	file_info_impl info;
+	decoder->get_info(id, info, abort);
+	CHECK(info.get_length() == length);
 	decoder->initialize(id, 0, abort);
 
 	Hash hash;

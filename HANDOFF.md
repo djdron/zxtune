@@ -52,6 +52,10 @@ cmake -S apps/xmp-zxtune -B build -A Win32 -T ClangCL -DXMPLAY_SDK_ROOT=<sdk>
 - Runtime is static (`/MT`). SDK libraries should be built beforehand in the `Release-Static` configuration, or set `FOOBAR_SDK_CONFIG`.
 - The exact steps, including the SDK build, are in `.github/workflows`.
 
+## Windows 7
+
+XMPlay and foobar2000 work on Windows 7, but the runtime library of MSVC 14.51+ doesn't support it: `std::chrono::system_clock` (used by openmpt) imports `GetSystemTimePreciseAsFileTime`. `apps/zxtune_plugin/zxtune_win7.cpp` replaces this import, `.github/scripts/check_win7.ps1` checks the imports in CI. Not tested on real Windows 7. If a new version of MSVC imports something else, add it to both files.
+
 ## CI
 
 - `foo_input_zxtune.yml` builds all the platforms and packs `fb2k-component`. `xmp-zxtune.yml` builds the DLL and plays all the files from `samples` with it (at least 116 should have sound).
@@ -69,7 +73,11 @@ cmake -S apps/xmp-zxtune -B build -A Win32 -T ClangCL -DXMPLAY_SDK_ROOT=<sdk>
 5. Update version strings ("based on r..."), `README.md` and `dist/changelog.txt`.
 6. [Compare the sound](#comparing-the-sound) of `samples` before and after.
 
+Before fixing a bug in the core, check if it's already fixed in upstream `develop`, and take that fix if it can be applied separately.
+
 Expected conflicts, take the upstream versions:
+
+- `aym_base.cpp`, `turbosound.cpp`, `dac_base.cpp`, `saa_base.cpp`, `tfm_base.cpp` in `src/module/players`: renderers are replaced with `FramedRenderer`, our check for the end of track in `SetPosition` is not needed anymore.
 
 - `src/module/players/external/xmp.cpp` is rewritten in `develop`, our fix (`State = {}`) is not needed anymore.
 - `src/module/players/external/openmpt.cpp` is rewritten too, but `MAX_DURATION` is still 1 hour there. Set 4 hours again, `no return.ftm` from Modland is 3 hours long because of nested repeats.
@@ -106,7 +114,10 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 
 The same fixes are already in `cmake`.
 
-Not sent, because it's already fixed in `develop`: burst of full volume sound in the last frame of tracks with fadeout (`d4e50493f`), hang of frame based players (AY, trackers) after seeking to the end (part of `dedf84f73`). Take the upstream versions when merging.
+Already fixed in `develop` in a different way:
+
+- Burst of full volume sound in the last frame of tracks with fadeout. `pipeline.cpp` has the upstream fix now (its part of `7d8d55123`).
+- Hang of frame based players (AY, digital, TFM, SAA) after seeking to the end. The upstream fix is a part of the big rework (`FramedRenderer`, `736bf6006` and commits it depends on), so there is our own small one.
 
 Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay` throw an exception when played after seeking to the end (`ChunksCache::Add` gets a chunk older than the previous one). There is no such problem in `cmake`.
 

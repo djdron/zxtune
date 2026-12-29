@@ -64,6 +64,17 @@ XMPlay and foobar2000 work on Windows 7, but the runtime library of MSVC 14.51+ 
 - `macos-26-intel` runners are sometimes unavailable: jobs are cancelled after 15 minutes with "The job was not acquired by Runner of type hosted". It's not a code problem, use *Re-run failed jobs*.
 - SDK checksums are pinned in the workflows. The XMPlay SDK link always points to the latest version, so update `SDK_SHA256` when it changes.
 
+## Releases
+
+`release.yml` publishes GitHub releases by tags: `foo_input_zxtune-0.0.12` for the foobar2000 component, `xmp-zxtune-rev5` for the XMPlay plugin.
+
+1. Change the version: `DECLARE_COMPONENT_VERSION` in `foo_input_zxtune.cpp` and two `MACOSX_BUNDLE_*VERSION*` lines in `CMakeLists.txt`, or `about_short` in `xmp_zxtune.cpp`. The workflow compares them with the tag.
+2. For foobar2000 add the `## 0.0.12` section with the list of changes to `README.md`, it becomes the text of the release.
+3. Push the tag. The plugin is built from the tagged commit and published.
+4. Upload the same file to foobar2000.org, there is no automation for it.
+
+Release of 0.0.11 was tagged before this workflow appeared. For such tags run the workflow by hand: *Actions / release / Run workflow*, with the existing tag and id of the build of the same commit. The files of that build are published as is.
+
 ## Merging upstream
 
 1. Merge the release tag (or `develop`) into a branch made from `cmake`.

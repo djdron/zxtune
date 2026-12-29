@@ -97,6 +97,8 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 | [vitamin-caig/zxtune#2313](https://github.com/vitamin-caig/zxtune/pull/2313) | NCSF crash, AMF (ASYLUM) and FMT detection, LIQ samples, V2M sound, silent KSS. Branch `upstream-fixes`, keep it until the PR is closed. Reviewed on 2026-12-28, the requested changes are done |
 | [vitamin-caig/zxtune#2316](https://github.com/vitamin-caig/zxtune/pull/2316) | All the tracks of multitrack SAP files, wrong sound after seeking back. Branch `upstream-sap`, keep it until the PR is closed |
 | [vitamin-caig/zxtune#2317](https://github.com/vitamin-caig/zxtune/pull/2317) | Silent HES files from CD games, write past the end of buffer in HES ADPCM. Branch `upstream-hes`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2318](https://github.com/vitamin-caig/zxtune/pull/2318) | Hang after seeking to the end of streamed tracks, wrong position after seeking in SID and in GME based formats. Branch `upstream-seek`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2319](https://github.com/vitamin-caig/zxtune/pull/2319) | Click at the start of GSF tracks, rest of the old sound after seeking back, use after free while opening VGM and S98. Branch `upstream-sound`, keep it until the PR is closed |
 | [libgme#182](https://github.com/libgme/game-music-emu/issues/182), [libgme#183](https://github.com/libgme/game-music-emu/issues/183) | Issues about the same HES problems in upstream GME, where ADPCM is not connected to the output at all. Don't send patches there: `AGENTS.md` of libgme forbids AI-generated code |
 | [pfusik/asap#6](https://github.com/pfusik/asap/pull/6) | **Rejected**: the author thinks that broken files should be fixed instead of the player. Opening of SAP files calling SETVBV and with CR line ends. In `cmake` it is patched directly in the generated `3rdparty/asap/asap.c`, don't lose it when ASAP is updated from upstream |
 | [farbrausch/fr_public#110](https://github.com/farbrausch/fr_public/pull/110) | V2M FM oscillators |
@@ -104,20 +106,15 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 
 The same fixes are already in `cmake`.
 
-Not sent yet, upstream `develop` has the same code (checked by reading only, not by running):
+Not sent, because it's already fixed in `develop`: burst of full volume sound in the last frame of tracks with fadeout (`d4e50493f`), hang of frame based players (AY, trackers) after seeking to the end (part of `dedf84f73`). Take the upstream versions when merging.
 
-- `d4e50493f`: burst of full volume sound in the last frame of tracks with fadeout.
-- `dedf84f73`: seeking to the end of track or beyond hangs. Streamed players skip about 2^64 microseconds, frame based ones never leave the loop in `SetPosition`.
-- `3eaa615db`: seeking in NSF, GBS, KSS, HES and GYM gets to the half of the requested position.
-- `e66983d31`: seeking in SID gets twice as far.
-- `bbd2b3c5f`: usage of freed memory while opening VGM and S98.
-- `4fe52d2fb`: click at the start of GSF tracks, rest of the previous sound after seeking back.
+Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay` throw an exception when played after seeking to the end (`ChunksCache::Add` gets a chunk older than the previous one). There is no such problem in `cmake`.
 
 ## To do
 
 - [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: seeking to the very end of track (it hung once in Contra Advance minigsf, fixed in `dedf84f73`), seeking in SID and NSF, subsongs, info windows, who opens MOD/XM/IT/S3M. foobar2000: a playlist made with 0.0.10. Already checked in foobar2000: V2M, SAP, HES, minigsf (in a folder and in 7z), preferences, no noise between GSF tracks. A piece of the previous track in XMPlay with Bluetooth headphones is not a plugin problem: it happens with mp3 and flac too.
 - [ ] Publish 0.0.11 on foobar2000.org (see the build above), requirement for Windows is foobar2000 2.0 or newer.
-- [ ] Delete merged branches: `v2m-fix`, `sap-fix`, `hvl-ftm-fix`, `kss-tracks`, `pr-2313-review`, `more-tests`, `sap-tracks`, `minixsf-info`, `gsf-click`, `seek-end`, and `arm64ec` if its history is not needed.
+- [ ] Delete the `arm64ec` branch if its history is not needed (5 commits which are not in `cmake`).
 
 ## Ideas
 

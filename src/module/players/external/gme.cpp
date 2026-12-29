@@ -149,7 +149,8 @@ namespace Module::GME
 
     void Skip(uint_t samples)
     {
-      CheckError(Emu->skip(samples));
+      // Same units as in play()
+      CheckError(Emu->skip(static_cast<int>(samples * Sound::Sample::CHANNELS)));
     }
 
     void SetChannelsMask(int mask)

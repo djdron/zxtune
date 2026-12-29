@@ -16,7 +16,7 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 - Based on upstream `r5112` (`c94a1d16d`, 2026-10-02).
 - foobar2000 component version is 0.0.11, **not published yet** on foobar2000.org. The current release there is 0.0.10.
 - XMPlay plugin is rev.4, ported from the 2015 code. It has no options dialog, defaults are used.
-- The `fb2k-component` for the release is built from `b326c0586`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52417192755). Only this file was changed after it.
+- The `fb2k-component` for the release is built from `24d156961`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52488363045). Only this file was changed after it.
 
 ## Layout
 
@@ -106,9 +106,9 @@ The same fixes are already in `cmake`.
 
 ## To do
 
-- [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: subsongs, seeking, info windows, who opens MOD/XM/IT/S3M. foobar2000: any `minigsf` or `minipsf` with its library.
+- [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: subsongs, seeking, info windows, who opens MOD/XM/IT/S3M. foobar2000: a playlist made with 0.0.10. Already checked in foobar2000: V2M, SAP, HES, minigsf (in a folder and in 7z), preferences.
 - [ ] Publish 0.0.11 on foobar2000.org (see the build above), requirement for Windows is foobar2000 2.0 or newer.
-- [ ] Delete merged branches: `v2m-fix`, `sap-fix`, `hvl-ftm-fix`, `kss-tracks`, `pr-2313-review`, `more-tests`, `sap-tracks`, and `arm64ec` if its history is not needed.
+- [ ] Delete merged branches: `v2m-fix`, `sap-fix`, `hvl-ftm-fix`, `kss-tracks`, `pr-2313-review`, `more-tests`, `sap-tracks`, `minixsf-info`, and `arm64ec` if its history is not needed.
 
 ## Ideas
 

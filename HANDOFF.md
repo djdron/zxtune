@@ -16,7 +16,7 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 - Based on upstream `r5112` (`c94a1d16d`, 2026-10-02).
 - foobar2000 component version is 0.0.11, **not published yet** on foobar2000.org. The current release there is 0.0.10.
 - XMPlay plugin is rev.4, ported from the 2015 code. It has no options dialog, defaults are used.
-- The `fb2k-component` for the release is built from `24d156961`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52488363045). Only this file was changed after it.
+- The `fb2k-component` for the release is built from `dedf84f73`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52556101442). Only this file was changed after it.
 
 ## Layout
 
@@ -86,7 +86,7 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 
 - Do the same for the old revision and compare the outputs with `diff`. Both should be built with the same compiler and flags, otherwise hashes can differ without a reason.
 - openmpt uses one random generator for dithering and random effects, so hash of a module can depend on the files played before it. Run `foo_host` for every file separately (`xargs -0 -n 1`) if the list of files is changed. A few modules with random effects still differ when the number of openmpt calls changes.
-- Every track is played for 8 seconds from the start, 2 from the middle and 1 from the start again, so changes in other places are not noticed.
+- Every track is played for 8 seconds from the start, 2 from the middle and 1 from the start again, so changes in other places are not noticed. It does not check that seeking gets to the right position or that the end of track is reached.
 - `foo_host --set fade_in=2 <files>` plays with changed options, `--options` prints the options tree, `--info` prints the version and extensions.
 - Revisions before the one that added `foo_host` don't have it: copy `test/` and the Linux parts of `apps/foo_input_zxtune/CMakeLists.txt` and `3rdparty/openmpt/CMakeLists.txt` there.
 
@@ -104,11 +104,20 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 
 The same fixes are already in `cmake`.
 
+Not sent yet, upstream `develop` has the same code (checked by reading only, not by running):
+
+- `d4e50493f`: burst of full volume sound in the last frame of tracks with fadeout.
+- `dedf84f73`: seeking to the end of track or beyond hangs. Streamed players skip about 2^64 microseconds, frame based ones never leave the loop in `SetPosition`.
+- `3eaa615db`: seeking in NSF, GBS, KSS, HES and GYM gets to the half of the requested position.
+- `e66983d31`: seeking in SID gets twice as far.
+- `bbd2b3c5f`: usage of freed memory while opening VGM and S98.
+- `4fe52d2fb`: click at the start of GSF tracks, rest of the previous sound after seeking back.
+
 ## To do
 
-- [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: subsongs, seeking, info windows, who opens MOD/XM/IT/S3M. foobar2000: a playlist made with 0.0.10. Already checked in foobar2000: V2M, SAP, HES, minigsf (in a folder and in 7z), preferences.
+- [ ] Check both plugins in the real players. They were tested mostly with test hosts. XMPlay: seeking to the very end of track (it hung once in Contra Advance minigsf, fixed in `dedf84f73`), seeking in SID and NSF, subsongs, info windows, who opens MOD/XM/IT/S3M. foobar2000: a playlist made with 0.0.10. Already checked in foobar2000: V2M, SAP, HES, minigsf (in a folder and in 7z), preferences, no noise between GSF tracks. A piece of the previous track in XMPlay with Bluetooth headphones is not a plugin problem: it happens with mp3 and flac too.
 - [ ] Publish 0.0.11 on foobar2000.org (see the build above), requirement for Windows is foobar2000 2.0 or newer.
-- [ ] Delete merged branches: `v2m-fix`, `sap-fix`, `hvl-ftm-fix`, `kss-tracks`, `pr-2313-review`, `more-tests`, `sap-tracks`, `minixsf-info`, and `arm64ec` if its history is not needed.
+- [ ] Delete merged branches: `v2m-fix`, `sap-fix`, `hvl-ftm-fix`, `kss-tracks`, `pr-2313-review`, `more-tests`, `sap-tracks`, `minixsf-info`, `gsf-click`, `seek-end`, and `arm64ec` if its history is not needed.
 
 ## Ideas
 
@@ -130,6 +139,7 @@ The same fixes are already in `cmake`.
 ## Test files
 
 - Last check on 2026-12-28: 1070 random files of 129 groups from Modland, no crashes and hangs.
+- 2026-12-29: random seeking, including the end of track, on 900 files, and on `samples` with address and undefined behavior sanitizers. No crashes and hangs, no memory errors except harmless out of range reads in `fmopn.c` and `Z80_Cpu_run.h` (indexes stay inside of the same structure). The test was not committed.
 - [Modland](https://ftp.modland.com/pub/modules/), index of all the files is in [allmods.zip](https://ftp.modland.com/allmods.zip).
 - Console rips: `psf`, `psf2`, `usf`, `gsf`, `2sf`, `ssf`, `dsf`, `s98` subdomains of joshw.info.
 - V2M reference is the original `v2/synth.asm` from [farbrausch/fr_public](https://github.com/farbrausch/fr_public). It can be assembled with nasm as 32-bit code and linked instead of `synth_core.cpp`.

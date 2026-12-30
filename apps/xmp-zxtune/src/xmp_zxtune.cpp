@@ -554,7 +554,7 @@ static const std::string& FileTypes()
 static XMPIN xmpin =
 {
 	XMPIN_FLAG_OPTIONS, // only using XMPFILE
-	about_short,
+	"ZXTune", // shown in the options tree, the revision is in the About window
 	NULL, // file extensions, see XMPIN_GetInterface
 	ZXTUNE_About,
 	NULL,

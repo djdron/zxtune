@@ -9,7 +9,7 @@
 struct OptionValue
 {
 	int value;
-	const char* name; // for numbers: comment
+	const char* name; // for numbers: comment, or the only text if the number is 0
 };
 
 struct Option

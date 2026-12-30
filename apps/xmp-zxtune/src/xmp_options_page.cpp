@@ -57,7 +57,7 @@ static int GetValue(HWND wnd, const Option& o)
 {
 	if(o.type == Option::CHECKBOX)
 		return Send(wnd, o.control_id, BM_GETCHECK) == BST_CHECKED;
-	if(o.type == Option::LIST)
+	if(o.type == Option::LIST || o.type == Option::NUMBER_LIST)
 	{
 		const LRESULT i = Send(wnd, o.control_id, CB_GETCURSEL);
 		return i >= 0 && size_t(i) < o.values.size() ? o.values[i].value : o.def;
@@ -73,7 +73,7 @@ static void FillValues(HWND wnd, const Option& o)
 {
 	for(const auto& v : o.values)
 	{
-		const std::string text = o.type == Option::NUMBER_LIST ? std::to_string(v.value) + " " + v.name : v.name;
+		const std::string text = o.type == Option::NUMBER_LIST && v.value ? std::to_string(v.value) + " " + v.name : v.name;
 		Send(wnd, o.control_id, CB_ADDSTRING, 0, (LPARAM)text.c_str());
 	}
 	if(o.type == Option::NUMBER)
@@ -142,6 +142,15 @@ static void FillFormats(HWND wnd)
 	ResizeColumns(wnd);
 }
 
+static void EnableCustomClock(HWND wnd)
+{
+	for(const auto& o : Options())
+	{
+		if(o.control_id == IDC_AYM_CLOCK)
+			EnableWindow(GetDlgItem(wnd, IDC_AYM_CUSTOM_CLOCK), GetValue(wnd, o) == 0);
+	}
+}
+
 static void Changed(HWND wnd)
 {
 	if(!updating)
@@ -181,6 +190,7 @@ INT_PTR CALLBACK OptionsPageProc(HWND wnd, UINT msg, WPARAM w, LPARAM l)
 			FillValues(wnd, o);
 			SetValue(wnd, o, o.value);
 		}
+		EnableCustomClock(wnd);
 		FillFormats(wnd);
 		updating = false;
 		EnableWindow(GetDlgItem(wnd, IDC_APPLY), FALSE);
@@ -203,6 +213,7 @@ INT_PTR CALLBACK OptionsPageProc(HWND wnd, UINT msg, WPARAM w, LPARAM l)
 		case IDC_DEFAULTS:
 			for(const auto& o : Options())
 				SetValue(wnd, o, o.def);
+			EnableCustomClock(wnd);
 			CheckAllFormats(wnd, true);
 			Changed(wnd);
 			return TRUE;
@@ -214,8 +225,10 @@ INT_PTR CALLBACK OptionsPageProc(HWND wnd, UINT msg, WPARAM w, LPARAM l)
 			const WORD code = HIWORD(w);
 			if(o.type == Option::CHECKBOX ? code == BN_CLICKED
 				: o.type == Option::NUMBER ? code == EN_CHANGE
-				: code == CBN_SELCHANGE || code == CBN_EDITCHANGE)
+				: code == CBN_SELCHANGE)
 				Changed(wnd);
+			if(o.control_id == IDC_AYM_CLOCK)
+				EnableCustomClock(wnd);
 			return TRUE;
 		}
 		break;

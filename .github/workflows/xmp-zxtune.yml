@@ -88,16 +88,17 @@ jobs:
           sid=samples/chiptunes/MOS6581/sid/RoboCop_3.sid
           nsf=$(git ls-files 'samples/chiptunes/RP2A0X/nsf/*' | head -1)
           "$host" "$plugin" 2 "$sid" "$nsf" > options.log
+          result=0
+          "$host" "$plugin" apply samples/chiptunes/AY-3-8910/pt3/Speccy2.pt3 >> options.log 2>&1 || result=$?
           rm -f config.txt
           export XMP_HOST_CONFIG=config.txt
-          result=0
           "$host" "$plugin" options options.bmp >> options.log 2>&1 || result=$?
           cat config.txt >> options.log || true
           "$host" "$plugin" 1 "$sid" "$nsf" > changed.log 2>&1 || result=$?
           cat changed.log >> options.log
           [ "$(grep -c 'len=7.000' changed.log)" -gt 0 ] || { echo 'CHECK FAILED: duration is not changed' | tee -a options.log; result=1; }
           grep -q '1 played, 0 failures' changed.log || { echo 'CHECK FAILED: SID is not disabled' | tee -a options.log; result=1; }
-          echo "::notice title=options::exit code $result%0A$(grep -E 'CHECK FAILED|formats$|failures|ZXTune/|ours=' options.log | tr -d '\r' | cut -c1-300 | awk '{printf "%s%%0A", $0}')"
+          echo "::notice title=options::exit code $result%0A$(grep -E 'CHECK FAILED|formats$|apply:|failures|ZXTune/|ours=' options.log | tr -d '\r' | cut -c1-300 | awk '{printf "%s%%0A", $0}')"
           exit $result
 
       - name: Convert screenshot

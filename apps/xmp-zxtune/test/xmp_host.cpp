@@ -1,6 +1,7 @@
 // Minimal XMPlay replacement: opens and plays files using the plugin, prints everything the plugin returns
 // usage: xmp_host <plugin.dll> <min count of played files> <files...>
 //        xmp_host <plugin.dll> options <screenshot.bmp> - checks the options page, the changed options are stored
+//        xmp_host <plugin.dll> apply <file> - checks that options are applied while playing, the file should be AY/YM with stereo sound
 // config is stored in the file specified by XMP_HOST_CONFIG environment variable
 
 #define NOMINMAX
@@ -407,6 +408,59 @@ static void TestOptions(HMODULE dll, XMPIN* plugin, const char* screenshot)
 	ProcessMessages();
 }
 
+// maximal difference between channels
+static float StereoWidth(XMPIN* plugin, double seconds, float& peak)
+{
+	std::vector<float> buf(2*size_t(seconds*44100));
+	const DWORD got = plugin->Process(buf.data(), buf.size());
+	CHECK(got == buf.size());
+	float width = 0;
+	peak = 0;
+	for(DWORD i = 0; i + 1 < got; i += 2)
+	{
+		width = std::max(width, std::fabs(buf[i] - buf[i + 1]));
+		peak = std::max(peak, std::fabs(buf[i]));
+	}
+	return width;
+}
+static void TestApply(HMODULE dll, XMPIN* plugin, const char* name)
+{
+	InitCommonControls();
+	const HWND host = CreateWindowA("STATIC", "options", WS_OVERLAPPEDWINDOW, 0, 0, 600, 500, NULL, NULL, NULL, NULL);
+	page = CreateDialogParamA(dll, MAKEINTRESOURCEA(1000), host, plugin->Options, 0);
+	XMPFILE file = Open(name);
+	CHECK(page && file);
+	if(!page || !file)
+		return;
+	const DWORD opened = plugin->Open(name, file);
+	Close(file);
+	CHECK(opened);
+	if(!opened)
+		return;
+	const auto SetLayout = [](int layout)
+	{
+		SendMessage(Item(IDC_AYM_LAYOUT), CB_SETCURSEL, layout, 0);
+		SendMessage(page, WM_COMMAND, MAKEWPARAM(IDC_AYM_LAYOUT, CBN_SELCHANGE), (LPARAM)Item(IDC_AYM_LAYOUT));
+		CHECK(ApplyEnabled());
+		Click(IDC_APPLY);
+	};
+	float peak = 0;
+	const float stereo = StereoWidth(plugin, 3, peak);
+	CHECK(stereo > 0.01f);
+	SetLayout(6);
+	StereoWidth(plugin, 0.5, peak); // rendered before
+	const float mono = StereoWidth(plugin, 3, peak);
+	CHECK(mono < 0.001f && peak > 0.01f);
+	SetLayout(0);
+	StereoWidth(plugin, 0.5, peak);
+	const float restored = StereoWidth(plugin, 3, peak);
+	CHECK(restored > 0.01f);
+	printf("apply: ABC %.4f, mono %.4f, ABC %.4f\n", stereo, mono, restored);
+	plugin->Close();
+	DestroyWindow(host);
+	ProcessMessages();
+}
+
 int main(int argc, char* argv[])
 {
 	if(argc < 3)
@@ -451,6 +505,13 @@ int main(int argc, char* argv[])
 	{
 		TestOptions(dll, plugin, argv[3]);
 		SaveConfig();
+		printf("%d failures\n", failures);
+		return failures ? 1 : 0;
+	}
+
+	if(!strcmp(argv[2], "apply") && argc > 3)
+	{
+		TestApply(dll, plugin, argv[3]);
 		printf("%d failures\n", failures);
 		return failures ? 1 : 0;
 	}

@@ -29,6 +29,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <sound/sound_parameters.h>
 #include <make_ptr.h>
 
+#include <atomic>
 #include <cassert>
 #include <set>
 
@@ -41,6 +42,9 @@ static const char* config_disabled_formats = "DisabledFormats";
 
 static XMPFUNC_REGISTRY* xmpfreg = NULL;
 static std::set<std::string> disabled_formats;
+static std::atomic<unsigned> options_version(0);
+
+unsigned OptionsVersion() { return options_version; }
 
 // The same options as in foo_input_zxtune
 std::vector<Option>& Options()
@@ -120,6 +124,7 @@ void LoadOptions(XMPFUNC_REGISTRY* registry)
 
 void SaveOptions()
 {
+	++options_version; // values are already changed by the page
 	disabled_formats.clear();
 	std::string hashes;
 	for(const auto& f : Formats())

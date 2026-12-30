@@ -77,8 +77,9 @@ class PlayerWrapper
 public:
 	typedef std::shared_ptr<PlayerWrapper> Ptr;
 
-	PlayerWrapper(Parameters::Container::Ptr params, Module::Renderer::Ptr renderer, BufferRender::Ptr buffer)
+	PlayerWrapper(Parameters::Container::Ptr params, Parameters::Accessor::Ptr properties, Module::Renderer::Ptr renderer, BufferRender::Ptr buffer)
 		: Params(params)
+		, Properties(properties)
 		, Renderer(renderer)
 		, Buffer(buffer)
 	{
@@ -115,6 +116,13 @@ public:
 		Buffer->Reset();
 	}
 
+	// Changes sound options while playing. Should not be called simultaneously with rendering.
+	// Fading and silence detection are set up once when the player is created.
+	void ApplyOptions()
+	{
+		CopyParameters(*Properties, *Params);
+	}
+
 	Parameters::Container::Ptr GetParameters() const
 	{
 		return Params;
@@ -123,15 +131,22 @@ public:
 	static Ptr Create(const Module::Holder& holder)
 	{
 		const Parameters::Container::Ptr params = Parameters::Container::Create();
-		GetPlaybackOptions(*params);
-		//copy initial properties, they have priority over options
-		holder.GetModuleProperties()->Process(*params);
+		const Parameters::Accessor::Ptr properties = holder.GetModuleProperties();
+		CopyParameters(*properties, *params);
 		const BufferRender::Ptr buffer = MakePtr<BufferRender>();
 		const Module::Renderer::Ptr renderer = Module::CreatePipelinedRenderer(holder, params);
-		return MakePtr<PlayerWrapper>(params, renderer, buffer);
+		return MakePtr<PlayerWrapper>(params, properties, renderer, buffer);
 	}
 private:
+	static void CopyParameters(const Parameters::Accessor& properties, Parameters::Container& params)
+	{
+		GetPlaybackOptions(params);
+		//copy initial properties, they have priority over options
+		properties.Process(params);
+	}
+
 	const Parameters::Container::Ptr Params;
+	const Parameters::Accessor::Ptr Properties;
 	const Module::Renderer::Ptr Renderer;
 	const BufferRender::Ptr Buffer;
 };

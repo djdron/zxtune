@@ -65,6 +65,28 @@ public:
 	}
 };
 
+// Files with several tracks are processed by separate plugins with the same ID as the player ones
+class MultitrackPluginsFilter : public ArchivePluginsRegistrator
+{
+public:
+	virtual void RegisterPlugin(ArchivePlugin::Ptr plugin)
+	{
+		plugins.push_back(plugin);
+	}
+	void Filter(ArchivePluginsRegistrator* plugins_filtered)
+	{
+		for(const auto& a : plugins)
+		{
+			const bool disabled = std::any_of(player_plugins.begin(), player_plugins.end(),
+				[&a](const PlayerPlugin::Ptr& p) { return p->Id() == a->Id() && !PlayerPluginEnabled(p); });
+			if(!disabled)
+				plugins_filtered->RegisterPlugin(a);
+		}
+	}
+private:
+	std::vector<ArchivePlugin::Ptr> plugins;
+};
+
 void RegisterAYMPlugins(PlayerPluginsRegistrator& players);
 void RegisterDACPlugins(PlayerPluginsRegistrator& players);
 void RegisterTFMPlugins(PlayerPluginsRegistrator& players);
@@ -83,6 +105,7 @@ void RegisterMPTPlugins(PlayerPluginsRegistrator& players);
 void RegisterPlayerPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegistrator& archives)
 {
 	PlayerPluginsFilter ppf;
+	MultitrackPluginsFilter mpf;
 	RegisterAYMPlugins(ppf);
 	RegisterDACPlugins(ppf);
 	RegisterTFMPlugins(ppf);
@@ -93,12 +116,13 @@ void RegisterPlayerPlugins(PlayerPluginsRegistrator& players, ArchivePluginsRegi
 	RegisterXSFPlugins(ppf);
 	RegisterVGMPlugins(ppf);
 	RegisterMPTPlugins(ppf);
-	RegisterSIDPlugins(ppf, archives);
-	RegisterGMEPlugins(ppf, archives);
-	RegisterASAPPlugins(ppf, archives);
+	RegisterSIDPlugins(ppf, mpf);
+	RegisterGMEPlugins(ppf, mpf);
+	RegisterASAPPlugins(ppf, mpf);
 //	RegisterVGMStreamPlugins(ppf, archives);
 	
 	ppf.Filter(&players);
+	mpf.Filter(&archives);
 	std::stable_sort(player_plugins.begin(), player_plugins.end(),
 		[](const PlayerPlugin::Ptr& p1, const PlayerPlugin::Ptr& p2)
 		{

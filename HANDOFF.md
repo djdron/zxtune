@@ -116,6 +116,7 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 - They are stored in the `ZXTune` section of `xmplay.ini`. `DisabledFormats` has 8-digit hashes (FNV-1a of ID and description), so a format gets enabled again if its description is changed.
 - `XMPFUNC_REGISTRY::GetString` returns the size without the terminating zero, but the buffer needs a place for it. The last hash lost its last digit because of that, `xmp_host` does the same now.
 - The page is 262x214 dialog units, it fills the whole options window of XMPlay (checked with 100% scale and HiDPI). The sample in the SDK is only 175 units high, so it's possible that old versions of XMPlay have a smaller window.
+- Sound options are applied while playing: the page changes `OptionsVersion()`, then `process()` calls `PlayerWrapper::ApplyOptions()` in the playing thread, and the core players track changes of parameters themselves. Default duration, silence detection and fading are set up when the track is opened, so they are used from the next one. foobar2000 doesn't need this: options have the `needs_restart_playback` flag there.
 - The right part has free space for the stereo separation option.
 - Files with several tracks are opened by separate archive plugins with the same ID as the player ones. Disabling should filter both, see `MultitrackPluginsFilter` in `zxtune_register_plugins.cpp`.
 

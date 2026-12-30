@@ -232,7 +232,12 @@ Preferences / Advanced / Decoding / ZXTune:
 Changes are applied when playback starts. Parameters stored in the track itself (e.g. chip clock rate in YM/VTX) have priority over options.
 Use "Reload info from file(s)" for already added tracks after changing default duration.
 
+XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which should be played by XMPlay itself or by other plugins can be disabled there too, it requires restart of XMPlay.
+
 # Changelog:
+
+## 0.0.12
+- [*] Fixed disabling of formats with several tracks in a file (SID, NSF, SAP, HES, GBS, KSS etc.) in Preferences
 
 ## 0.0.11
 - [+] Playback options in Preferences / Advanced / Decoding / ZXTune

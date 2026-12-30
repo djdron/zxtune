@@ -15,7 +15,7 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 
 - Based on upstream `r5112` (`c94a1d16d`, 2026-10-02).
 - foobar2000 component 0.0.11 is [published](https://www.foobar2000.org/components/view/foo_input_zxtune) on 2026-12-29.
-- XMPlay plugin is rev.4, ported from the 2015 code. It has no options dialog, defaults are used.
+- XMPlay plugin is rev.4, ported from the 2015 code. The options page is in `cmake`, not released yet.
 - The `fb2k-component` of 0.0.11 is built from `fd324a7e6`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52594217287). Only this file was changed after it.
 
 ## Layout
@@ -31,6 +31,8 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 | `apps/foo_input_zxtune/src/foo_options.cpp` | Options in Preferences / Advanced / Decoding / ZXTune |
 | `apps/foo_input_zxtune/dist/` | Changelog and list of extensions, packed into the component |
 | `apps/foo_input_zxtune/test/` | Minimal foobar2000 replacement for Linux: plays files with the component code, prints info and hash of the sound. Not used in CI |
+| `apps/xmp-zxtune/src/xmp_options.cpp` | Options of the XMPlay plugin: table of options, loading and saving in the config store of XMPlay |
+| `apps/xmp-zxtune/src/xmp_options_page.cpp` | Options page, plain WinAPI. The dialog must have resource ID 1000 |
 | `apps/xmp-zxtune/test/xmp_host.cpp` | Minimal XMPlay replacement: loads the DLL, plays files, checks results. Used in CI |
 
 `CMakeLists.txt` of `apps/zxtune123` and `apps/libzxtune` are stale and were not built.
@@ -109,13 +111,22 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 - `foo_host --set fade_in=2 <files>` plays with changed options, `--options` prints the options tree, `--info` prints the version and extensions.
 - Revisions before the one that added `foo_host` don't have it: copy `test/` and the Linux parts of `apps/foo_input_zxtune/CMakeLists.txt` and `3rdparty/openmpt/CMakeLists.txt` there.
 
+## Options of the XMPlay plugin
+
+- They are stored in the `ZXTune` section of `xmplay.ini`. `DisabledFormats` has 8-digit hashes (FNV-1a of ID and description), so a format gets enabled again if its description is changed.
+- `XMPFUNC_REGISTRY::GetString` returns the size without the terminating zero, but the buffer needs a place for it. The last hash lost its last digit because of that, `xmp_host` does the same now.
+- The page is 262x214 dialog units, it fills the whole options window of XMPlay (checked with 100% scale and HiDPI). The sample in the SDK is only 175 units high, so it's possible that old versions of XMPlay have a smaller window.
+- The right part has free space for the stereo separation option.
+- Files with several tracks are opened by separate archive plugins with the same ID as the player ones. Disabling should filter both, see `MultitrackPluginsFilter` in `zxtune_register_plugins.cpp`.
+
 ## Fixes sent to the authors
 
 | Pull request or issue | Contents |
 |---|---|
-| [vitamin-caig/zxtune#2313](https://github.com/vitamin-caig/zxtune/pull/2313) | NCSF crash, AMF (ASYLUM) and FMT detection, LIQ samples, V2M sound, silent KSS. Branch `upstream-fixes`, keep it until the PR is closed. Reviewed on 2026-12-28, the requested changes are done |
+| [vitamin-caig/zxtune#2313](https://github.com/vitamin-caig/zxtune/pull/2313) | NCSF crash, AMF (ASYLUM) and FMT detection, LIQ samples, V2M sound, silent KSS. Merged on 2026-12-30 |
 | [vitamin-caig/zxtune#2316](https://github.com/vitamin-caig/zxtune/pull/2316) | All the tracks of multitrack SAP files, wrong sound after seeking back. Branch `upstream-sap`, keep it until the PR is closed |
-| [vitamin-caig/zxtune#2317](https://github.com/vitamin-caig/zxtune/pull/2317) | Silent HES files from CD games, write past the end of buffer in HES ADPCM. Branch `upstream-hes`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2317](https://github.com/vitamin-caig/zxtune/pull/2317) | Silent HES files from CD games, write past the end of buffer in HES ADPCM. Merged on 2026-12-30 |
+| [vitamin-caig/zxtune#2320](https://github.com/vitamin-caig/zxtune/pull/2320) | Follow-up to #2317: unmapped memory in HES. Branch `upstream-hes`, keep it until the PR is closed |
 | [vitamin-caig/zxtune#2318](https://github.com/vitamin-caig/zxtune/pull/2318) | Hang after seeking to the end of streamed tracks, wrong position after seeking in SID and in GME based formats. Branch `upstream-seek`, keep it until the PR is closed |
 | [vitamin-caig/zxtune#2319](https://github.com/vitamin-caig/zxtune/pull/2319) | Click at the start of GSF tracks, rest of the old sound after seeking back, use after free while opening VGM and S98. Branch `upstream-sound`, keep it until the PR is closed |
 | [libgme#182](https://github.com/libgme/game-music-emu/issues/182), [libgme#183](https://github.com/libgme/game-music-emu/issues/183) | Issues about the same HES problems in upstream GME, where ADPCM is not connected to the output at all. Don't send patches there: `AGENTS.md` of libgme forbids AI-generated code |
@@ -135,12 +146,13 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 ## To do
 
 - [ ] Finish checking both plugins in the real players and on Windows 7. They were tested mostly with test hosts. XMPlay: seeking to the very end of track (it hung once in Contra Advance minigsf, fixed in `dedf84f73`), seeking in SID and NSF, subsongs, info windows, who opens MOD/XM/IT/S3M. foobar2000: a playlist made with 0.0.10. Already checked in foobar2000: V2M, SAP, HES, minigsf (in a folder and in 7z), preferences, no noise between GSF tracks. A piece of the previous track in XMPlay with Bluetooth headphones is not a plugin problem: it happens with mp3 and flac too.
+- [ ] Merge `pr-review` (fixes made after the review of the upstream PRs: GSF DC offset, short SID skips, HES unmapped memory, SAP seeking) when the author answers, and add it to the changelog of 0.0.12.
+- [ ] Change the XMPlay plugin to rev.5 (`about_short`) for the next release.
 - [ ] Delete the `arm64ec` branch if its history is not needed (5 commits which are not in `cmake`).
 
 ## Ideas
 
 - **Stereo separation**, [issue #2](https://github.com/djdron/zxtune/issues/2). Plan: one option, 0-100 %, default 100 (sound is unchanged), mid/side mix of the final output in `zxtune_player.h`. No code yet. openmpt already narrows MOD to about 25/75. Really hard panned are digital ZX Spectrum formats (CHI, SQD, STR) and some DSM and AMF files. It's worth asking the reporter which formats he listens to.
-- **Options dialog for XMPlay**: `XMPIN_FLAG_OPTIONS` and the `Options` field in the SDK.
 - **Replace the V2M engine with [V2 Redux](https://github.com/spheenik/v2redux)** (CC0), planned for 0.0.12. It plays every format version with the engine of its time. Checked: v6 files are the same as rendered by `v2/synth.asm`, v5 ones have the same spectrum as `genthree/_viruz2a.asm` (both are in [farbrausch/fr_public](https://github.com/farbrausch/fr_public)). Speed is close to the current one: 3.1 s against 2.3 s for 184 s of sound. `swell.v2m` is v5, the exact engine build for it is unknown.
 - **GT2** (Graoumf Tracker 2): openmpt can play it, zxtune doesn't detect it.
 

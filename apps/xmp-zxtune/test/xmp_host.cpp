@@ -1,16 +1,28 @@
 // Minimal XMPlay replacement: opens and plays files using the plugin, prints everything the plugin returns
 // usage: xmp_host <plugin.dll> <min count of played files> <files...>
+//        xmp_host <plugin.dll> options <screenshot.bmp> - checks the options page, the changed options are stored
+// config is stored in the file specified by XMP_HOST_CONFIG environment variable
 
 #define NOMINMAX
 #include <xmpin.h>
+#include <commctrl.h>
+#include "../src/resource.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <map>
 #include <string>
 #include <vector>
+
+// the same look of controls as in XMPlay
+#pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+#pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "gdi32.lib")
+#pragma comment(lib, "user32.lib")
 
 struct File
 {
@@ -70,6 +82,70 @@ static BOOL WINAPI Seek(XMPFILE file, DWORD pos)
 static void WINAPI SetLength(float length, BOOL) { track_length = length; }
 static BOOL WINAPI UpdateTitle(const char*) { return TRUE; }
 
+static std::map<std::string, std::string> config;
+static std::string ConfigKey(const char* section, const char* key) { return std::string(section) + "/" + key; }
+static DWORD WINAPI ConfigGetString(const char* section, const char* key, char* data, DWORD size)
+{
+	const auto it = config.find(ConfigKey(section, key));
+	if(it == config.end())
+		return 0;
+	// the same as XMPlay does: the returned size doesn't include the terminating zero
+	const DWORD length = it->second.length();
+	if(!data)
+		return length;
+	if(!size)
+		return 0;
+	size = std::min(size - 1, length);
+	memcpy(data, it->second.c_str(), size);
+	data[size] = 0;
+	return size;
+}
+static BOOL WINAPI ConfigGetInt(const char* section, const char* key, int* data)
+{
+	const auto it = config.find(ConfigKey(section, key));
+	if(it == config.end())
+		return FALSE;
+	*data = atoi(it->second.c_str());
+	return TRUE;
+}
+static BOOL WINAPI ConfigSet(const char* section, const char* key, const void* data, DWORD)
+{
+	CHECK(!data); // only deletion is used
+	config.erase(ConfigKey(section, key));
+	return TRUE;
+}
+static BOOL WINAPI ConfigSetString(const char* section, const char* key, const char* data)
+{
+	config[ConfigKey(section, key)] = data;
+	return TRUE;
+}
+static BOOL WINAPI ConfigSetInt(const char* section, const char* key, const int* data)
+{
+	config[ConfigKey(section, key)] = std::to_string(*data);
+	return TRUE;
+}
+static void LoadConfig()
+{
+	const char* name = getenv("XMP_HOST_CONFIG");
+	std::ifstream file(name ? name : "");
+	for(std::string line; std::getline(file, line);)
+	{
+		const size_t pos = line.find('=');
+		if(pos != std::string::npos)
+			config[line.substr(0, pos)] = line.substr(pos + 1);
+	}
+}
+static void SaveConfig()
+{
+	if(const char* name = getenv("XMP_HOST_CONFIG"))
+	{
+		std::ofstream file(name);
+		for(const auto& c : config)
+			file << c.first << "=" << c.second << "\n";
+	}
+}
+
+static XMPFUNC_REGISTRY func_registry;
 static XMPFUNC_IN func_in;
 static XMPFUNC_MISC func_misc;
 static XMPFUNC_FILE func_file;
@@ -83,6 +159,7 @@ static void* WINAPI GetFace(DWORD face)
 	case XMPFUNC_MISC_FACE: return &func_misc;
 	case XMPFUNC_FILE_FACE: return &func_file;
 	case XMPFUNC_TEXT_FACE: return &func_text;
+	case XMPFUNC_REGISTRY_FACE: return &func_registry;
 	}
 	return NULL;
 }
@@ -212,10 +289,134 @@ static bool Test(XMPIN* plugin, const char* name)
 	return sound;
 }
 
+static void SaveScreenshot(HWND wnd, const char* name)
+{
+	RECT r;
+	GetClientRect(wnd, &r);
+	const HDC wnd_dc = GetDC(wnd);
+	const HDC dc = CreateCompatibleDC(wnd_dc);
+	BITMAPINFO info = {};
+	info.bmiHeader.biSize = sizeof(info.bmiHeader);
+	info.bmiHeader.biWidth = r.right;
+	info.bmiHeader.biHeight = r.bottom;
+	info.bmiHeader.biPlanes = 1;
+	info.bmiHeader.biBitCount = 32;
+	void* bits = NULL;
+	const HBITMAP bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, NULL, 0);
+	const HGDIOBJ old = SelectObject(dc, bitmap);
+	CHECK(PrintWindow(wnd, dc, PW_CLIENTONLY));
+	GdiFlush();
+	const DWORD size = r.right*r.bottom*4;
+	BITMAPFILEHEADER header = { 0x4d42 };
+	header.bfOffBits = sizeof(header) + sizeof(info.bmiHeader);
+	header.bfSize = header.bfOffBits + size;
+	std::ofstream file(name, std::ios::binary);
+	file.write((const char*)&header, sizeof(header));
+	file.write((const char*)&info.bmiHeader, sizeof(info.bmiHeader));
+	file.write((const char*)bits, size);
+	SelectObject(dc, old);
+	DeleteObject(bitmap);
+	DeleteDC(dc);
+	ReleaseDC(wnd, wnd_dc);
+}
+
+static HWND page = NULL;
+static HWND Item(int id) { return GetDlgItem(page, id); }
+static bool ApplyEnabled() { return IsWindowEnabled(Item(IDC_APPLY)) != 0; }
+static void Click(int id) { SendMessage(Item(id), BM_CLICK, 0, 0); }
+static std::string ItemText(int id)
+{
+	char text[256] = {};
+	GetDlgItemTextA(page, id, text, sizeof(text));
+	return text;
+}
+static void ProcessMessages()
+{
+	MSG msg;
+	while(PeekMessage(&msg, NULL, 0, 0, PM_REMOVE))
+	{
+		TranslateMessage(&msg);
+		DispatchMessage(&msg);
+	}
+}
+static void TestOptions(HMODULE dll, XMPIN* plugin, const char* screenshot)
+{
+	InitCommonControls();
+	CHECK(plugin->flags & XMPIN_FLAG_OPTIONS);
+	const HWND host = CreateWindowA("STATIC", "options", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 600, 500, NULL, NULL, NULL, NULL);
+	page = CreateDialogParamA(dll, MAKEINTRESOURCEA(1000), host, plugin->Options, 0);
+	CHECK(page);
+	if(!page)
+		return;
+	ShowWindow(page, SW_SHOW);
+	ProcessMessages();
+	SaveScreenshot(page, screenshot);
+
+	const HWND formats = Item(IDC_FORMATS);
+	const int count = ListView_GetItemCount(formats);
+	printf("%d formats\n", count);
+	CHECK(count > 100);
+	CHECK(ListView_GetCheckState(formats, 0) && ListView_GetCheckState(formats, count - 1));
+	CHECK(!ApplyEnabled());
+	CHECK(config.empty());
+
+	Click(IDC_INTERPOLATION);
+	CHECK(ApplyEnabled());
+	SetDlgItemTextA(page, IDC_DURATION, "99999");
+	SetDlgItemTextA(page, IDC_SAA_CLOCK, "");
+	SetDlgItemTextA(page, IDC_AYM_CLOCK, "1234567");
+	SendMessage(Item(IDC_AYM_LAYOUT), CB_SETCURSEL, 6, 0);
+	Click(IDC_APPLY);
+	CHECK(!ApplyEnabled());
+	CHECK(ItemText(IDC_DURATION) == "3600");
+	CHECK(ItemText(IDC_SAA_CLOCK) == "8000000");
+	CHECK(config["ZXTune/DefaultDuration"] == "3600");
+	CHECK(config["ZXTune/SAA.ClockRate"] == "8000000");
+	CHECK(config["ZXTune/AYM.ClockRate"] == "1234567");
+	CHECK(config["ZXTune/AYM.Layout"] == "6");
+	CHECK(config["ZXTune/Interpolation"] == "1");
+	CHECK(!config.count("ZXTune/DisabledFormats"));
+
+	Click(IDC_FORMATS_NONE);
+	CHECK(ApplyEnabled());
+	CHECK(!ListView_GetCheckState(formats, count - 1));
+	Click(IDC_APPLY);
+	CHECK(config["ZXTune/DisabledFormats"].length() == size_t(count*9 - 1));
+
+	Click(IDC_DEFAULTS);
+	CHECK(ApplyEnabled());
+	Click(IDC_APPLY);
+	CHECK(config["ZXTune/DefaultDuration"] == "180");
+	CHECK(config["ZXTune/AYM.ClockRate"] == "1750000");
+	CHECK(ItemText(IDC_AYM_CLOCK) == "1750000 Pentagon");
+	CHECK(!config.count("ZXTune/DisabledFormats"));
+
+	// for the next run: no SID files, no unknown duration above 7 seconds
+	for(int i = 0; i < count; ++i)
+	{
+		char id[64] = {};
+		ListView_GetItemText(formats, i, 0, id, sizeof(id));
+		if(!strcmp(id, "SID"))
+			ListView_SetCheckState(formats, i, FALSE);
+	}
+	CHECK(ApplyEnabled());
+	SetDlgItemTextA(page, IDC_DURATION, "7");
+	Click(IDC_APPLY);
+	CHECK(config["ZXTune/DisabledFormats"].length() == 8);
+	DestroyWindow(host);
+	ProcessMessages();
+}
+
 int main(int argc, char* argv[])
 {
 	if(argc < 3)
 		return 2;
+	LoadConfig();
+	func_registry.GetString = &ConfigGetString;
+	func_registry.GetInt = &ConfigGetInt;
+	func_registry.Set = &ConfigSet;
+	func_registry.SetString = &ConfigSetString;
+	func_registry.SetInt = &ConfigSetInt;
 	func_in.SetLength = &SetLength;
 	func_in.UpdateTitle = &UpdateTitle;
 	func_misc.GetVersion = &GetVersion_;
@@ -245,6 +446,14 @@ int main(int argc, char* argv[])
 		return 2;
 	}
 	printf("%s: %s: %s\n", plugin->name, plugin->exts, plugin->exts + strlen(plugin->exts) + 1);
+
+	if(!strcmp(argv[2], "options") && argc > 3)
+	{
+		TestOptions(dll, plugin, argv[3]);
+		SaveConfig();
+		printf("%d failures\n", failures);
+		return failures ? 1 : 0;
+	}
 
 	const int min_played = atoi(argv[2]);
 	int played = 0;

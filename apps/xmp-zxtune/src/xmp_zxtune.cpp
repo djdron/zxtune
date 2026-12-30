@@ -18,6 +18,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #define NOMINMAX
 #include <xmpin.h>
 
+#include "xmp_options.h"
+#include "xmp_options_page.h"
+
 #include <zxtune_plugin/zxtune_player.h>
 #include <zxtune_plugin/zxtune_file_types.h>
 
@@ -72,26 +75,6 @@ static const char* about_text = \
 "libvgm library by Valley Bell\n"
 "sseqplayer by Naram Qashat, fincs and Christopher Snowhill\n"
 "openmpt library by Joern Heusipp, Johannes Schultz and Olivier Lapicque\n";
-
-namespace ZXTune
-{
-
-// No options yet: everything is enabled and defaults are used
-
-bool PlayerPluginEnabled(const PlayerPlugin::Ptr&)
-{
-	return true;
-}
-Parameters::Accessor::Ptr CreateOptionsAccessor()
-{
-	return Parameters::Container::Create();
-}
-void GetPlaybackOptions(Parameters::Visitor&)
-{
-}
-
-}
-//namespace ZXTune
 
 enum
 {
@@ -570,8 +553,8 @@ static const std::string& FileTypes()
 // plugin interface
 static XMPIN xmpin =
 {
-	0, // only using XMPFILE
-	about_short,
+	XMPIN_FLAG_OPTIONS, // only using XMPFILE
+	"ZXTune", // shown in the options tree, the revision is in the About window
 	NULL, // file extensions, see XMPIN_GetInterface
 	ZXTUNE_About,
 	NULL,
@@ -611,6 +594,8 @@ XMPIN* WINAPI XMPIN_GetInterface(DWORD face, InterfaceProc faceproc)
 	xmpfin=(XMPFUNC_IN*)faceproc(XMPFUNC_IN_FACE);
 	xmpfmisc=(XMPFUNC_MISC*)faceproc(XMPFUNC_MISC_FACE);
 	xmpffile=(XMPFUNC_FILE*)faceproc(XMPFUNC_FILE_FACE);
+	LoadOptions((XMPFUNC_REGISTRY*)faceproc(XMPFUNC_REGISTRY_FACE));
+	xmpin.Options = OptionsPageProc;
 	xmpin.exts = FileTypes().c_str();
 	return &xmpin;
 }

@@ -16,7 +16,7 @@ endif()
 
 include("../zxtune_plugin/zxtune_plugin.cmake")
 
-add_library(xmp-zxtune MODULE ${ZXTUNE_PLUGIN_SRCS} "src/xmp_zxtune.cpp" "src/xmp_zxtune.rc" "${XMPLAY_SDK_ROOT}/xmpin.def")
+add_library(xmp-zxtune MODULE ${ZXTUNE_PLUGIN_SRCS} "src/xmp_zxtune.cpp" "src/xmp_options.cpp" "src/xmp_options_page.cpp" "src/xmp_zxtune.rc" "${XMPLAY_SDK_ROOT}/xmpin.def")
 target_include_directories(xmp-zxtune PRIVATE "${XMPLAY_SDK_ROOT}")
 target_link_libraries(xmp-zxtune ${ZXTUNE_PLUGIN_LIBS})
 set_target_properties(xmp-zxtune PROPERTIES PREFIX "")

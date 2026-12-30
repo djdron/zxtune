@@ -82,6 +82,7 @@ public:
 		, Properties(properties)
 		, Renderer(renderer)
 		, Buffer(buffer)
+		, StereoSeparation(GetStereoSeparation())
 	{
 	}
 
@@ -99,6 +100,7 @@ public:
 			auto chunk = Renderer->Render();
             if(chunk.empty())
 				break;
+			MixStereo(chunk);
             Buffer->ApplyData(std::move(chunk));
 		}
 		return result;
@@ -121,6 +123,7 @@ public:
 	void ApplyOptions()
 	{
 		CopyParameters(*Properties, *Params);
+		StereoSeparation = GetStereoSeparation();
 	}
 
 	Parameters::Container::Ptr GetParameters() const
@@ -145,10 +148,26 @@ private:
 		properties.Process(params);
 	}
 
+	// Moves channels to the center. The result is always between the source values, so it can't be clipped
+	void MixStereo(Sound::Chunk& chunk) const
+	{
+		if(StereoSeparation >= 100)
+			return;
+		const int own = 100 + StereoSeparation;
+		const int other = 100 - StereoSeparation;
+		for(auto& s : chunk)
+		{
+			const int left = s.Left();
+			const int right = s.Right();
+			s = Sound::Sample((left*own + right*other)/200, (right*own + left*other)/200);
+		}
+	}
+
 	const Parameters::Container::Ptr Params;
 	const Parameters::Accessor::Ptr Properties;
 	const Module::Renderer::Ptr Renderer;
 	const BufferRender::Ptr Buffer;
+	int StereoSeparation;
 };
 
 static const auto& GetService()

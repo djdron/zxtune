@@ -14,5 +14,8 @@ Parameters::Accessor::Ptr CreateOptionsAccessor();
 // Snapshot of options used for playback
 void GetPlaybackOptions(Parameters::Visitor& visitor);
 
+// Percents: 100 - original sound, 0 - mono
+int GetStereoSeparation();
+
 }
 //namespace ZXTune

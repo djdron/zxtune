@@ -54,6 +54,9 @@ static advconfig_integer_factory cfg_fadeout("Fade out (seconds)", "foo_input_zx
 static const GUID guid_interpolation = { 0xf6b10e60, 0x420e, 0x4f28, { 0x92, 0xca, 0x12, 0x9a, 0xb9, 0xe3, 0xb9, 0xab } };
 static advconfig_checkbox_factory cfg_interpolation("High quality sample interpolation (MOD, S3M, XM, IT and other digital music)", "foo_input_zxtune.sample_interpolation", guid_interpolation, guid_zxtune, 4, Core::DAC::INTERPOLATION_DEFAULT != Core::DAC::INTERPOLATION_NO, restart);
 
+static const GUID guid_stereo_separation = { 0xa0d929da, 0x5242, 0x4af4, { 0xa0, 0xf6, 0xbd, 0xb5, 0xc9, 0x9e, 0xa7, 0x1f } };
+static advconfig_integer_factory cfg_stereo_separation("Stereo separation (%, 100 = original sound, 0 = mono)", "foo_input_zxtune.stereo_separation", guid_stereo_separation, guid_zxtune, 4.5, 100, 0, 100, restart);
+
 static const GUID guid_aym = { 0x26c74acd, 0x0467, 0x42d3, { 0xb2, 0x47, 0x65, 0x15, 0xa5, 0x32, 0xbb, 0x70 } };
 static advconfig_branch_factory branch_aym("AY/YM", guid_aym, guid_zxtune, 5);
 
@@ -286,6 +289,11 @@ void GetPlaybackOptions(Parameters::Visitor& visitor)
 	Set(Core::SID::INTERPOLATION, Get_sid_interp());
 	Set(Core::SAA::CLOCKRATE, cfg_saa_clock.get());
 	Set(Core::SAA::INTERPOLATION, Get_saa_interp());
+}
+
+int GetStereoSeparation()
+{
+	return int(cfg_stereo_separation.get());
 }
 
 }

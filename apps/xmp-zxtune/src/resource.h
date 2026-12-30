@@ -14,6 +14,7 @@
 #define IDC_FADEIN				22
 #define IDC_FADEOUT				23
 #define IDC_INTERPOLATION		24
+#define IDC_STEREO_SEPARATION	34
 #define IDC_AYM_CLOCK			25
 #define IDC_AYM_CUSTOM_CLOCK	33
 #define IDC_AYM_TYPE			26

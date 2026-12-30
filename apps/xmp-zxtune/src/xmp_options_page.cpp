@@ -35,11 +35,23 @@ static LRESULT Send(HWND wnd, int id, UINT msg, WPARAM w = 0, LPARAM l = 0)
 	return SendDlgItemMessageA(wnd, id, msg, w, l);
 }
 
+static void UpdateStereoValue(HWND wnd)
+{
+	const std::string text = std::to_string(Send(wnd, IDC_STEREO_SEPARATION, TBM_GETPOS)) + "%";
+	SetDlgItemTextA(wnd, IDC_STEREO_VALUE, text.c_str());
+}
+
 static void SetValue(HWND wnd, const Option& o, int value)
 {
 	if(o.type == Option::CHECKBOX)
 	{
 		Send(wnd, o.control_id, BM_SETCHECK, value ? BST_CHECKED : BST_UNCHECKED);
+		return;
+	}
+	if(o.type == Option::SLIDER)
+	{
+		Send(wnd, o.control_id, TBM_SETPOS, TRUE, value);
+		UpdateStereoValue(wnd);
 		return;
 	}
 	for(size_t i = 0; i < o.values.size(); ++i)
@@ -57,6 +69,8 @@ static int GetValue(HWND wnd, const Option& o)
 {
 	if(o.type == Option::CHECKBOX)
 		return Send(wnd, o.control_id, BM_GETCHECK) == BST_CHECKED;
+	if(o.type == Option::SLIDER)
+		return int(Send(wnd, o.control_id, TBM_GETPOS));
 	if(o.type == Option::LIST || o.type == Option::NUMBER_LIST)
 	{
 		const LRESULT i = Send(wnd, o.control_id, CB_GETCURSEL);
@@ -78,6 +92,11 @@ static void FillValues(HWND wnd, const Option& o)
 	}
 	if(o.type == Option::NUMBER)
 		Send(wnd, o.control_id, EM_SETLIMITTEXT, 9);
+	if(o.type == Option::SLIDER)
+	{
+		Send(wnd, o.control_id, TBM_SETRANGE, FALSE, MAKELPARAM(o.min, o.max));
+		Send(wnd, o.control_id, TBM_SETPAGESIZE, 0, 10);
+	}
 }
 
 static void SetFormatChecked(HWND wnd, int item, bool checked)
@@ -229,6 +248,15 @@ INT_PTR CALLBACK OptionsPageProc(HWND wnd, UINT msg, WPARAM w, LPARAM l)
 				Changed(wnd);
 			if(o.control_id == IDC_AYM_CLOCK)
 				EnableCustomClock(wnd);
+			return TRUE;
+		}
+		break;
+
+	case WM_HSCROLL:
+		if((HWND)l == GetDlgItem(wnd, IDC_STEREO_SEPARATION))
+		{
+			UpdateStereoValue(wnd);
+			Changed(wnd);
 			return TRUE;
 		}
 		break;

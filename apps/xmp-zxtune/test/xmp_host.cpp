@@ -471,15 +471,22 @@ static void TestApply(HMODULE dll, XMPIN* plugin, const char* name)
 	StereoWidth(plugin, 0.5, peak);
 	const float restored = StereoWidth(plugin, 3, peak);
 	CHECK(restored > 0.01f);
-	SetDlgItemTextA(page, IDC_STEREO_SEPARATION, "0");
+	const auto SetSeparation = [](int value)
+	{
+		SendMessage(Item(IDC_STEREO_SEPARATION), TBM_SETPOS, TRUE, value);
+		SendMessage(page, WM_HSCROLL, TB_ENDTRACK, (LPARAM)Item(IDC_STEREO_SEPARATION));
+	};
+	SetSeparation(0);
+	CHECK(ItemText(IDC_STEREO_VALUE) == "0%");
 	CHECK(ApplyEnabled());
 	Click(IDC_APPLY);
 	StereoWidth(plugin, 0.5, peak);
 	const float mixed = StereoWidth(plugin, 3, peak);
 	CHECK(mixed == 0.f && peak > 0.01f);
-	SetDlgItemTextA(page, IDC_STEREO_SEPARATION, "101");
+	CHECK(config["ZXTune/StereoSeparation"] == "0");
+	Click(IDC_DEFAULTS);
+	CHECK(ItemText(IDC_STEREO_VALUE) == "100%");
 	Click(IDC_APPLY);
-	CHECK(ItemText(IDC_STEREO_SEPARATION) == "100");
 	CHECK(config["ZXTune/StereoSeparation"] == "100");
 	printf("apply: ABC %.4f, mono %.4f, ABC %.4f\n", stereo, mono, restored);
 	plugin->Close();

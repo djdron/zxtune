@@ -57,7 +57,7 @@ std::vector<Option>& Options()
 		{ IDC_FADEIN, Option::NUMBER, "FadeIn", Output::FADEIN_DEFAULT, 0, 60 },
 		{ IDC_FADEOUT, Option::NUMBER, "FadeOut", Output::FADEOUT_DEFAULT, 0, 60 },
 		{ IDC_INTERPOLATION, Option::CHECKBOX, "Interpolation", Core::DAC::INTERPOLATION_DEFAULT, 0, 1 },
-		{ IDC_STEREO_SEPARATION, Option::NUMBER, "StereoSeparation", 100, 0, 100 },
+		{ IDC_STEREO_SEPARATION, Option::SLIDER, "StereoSeparation", 100, 0, 100 },
 		{ IDC_AYM_CLOCK, Option::NUMBER_LIST, "AYM.ClockRate", Core::AYM::CLOCKRATE_DEFAULT, 0, Core::AYM::CLOCKRATE_MAX,
 			{ { 1750000, "Pentagon" }, { 1773400, "ZX Spectrum" }, { 2000000, "Atari ST" }, { 1000000, "Amstrad CPC" }, { 3500000, "Taganrog" }, { 0, "Custom" } } },
 		{ IDC_AYM_CUSTOM_CLOCK, Option::NUMBER, "AYM.CustomClockRate", Core::AYM::CLOCKRATE_DEFAULT, Core::AYM::CLOCKRATE_MIN, Core::AYM::CLOCKRATE_MAX },

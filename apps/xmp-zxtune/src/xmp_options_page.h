@@ -14,7 +14,7 @@ struct OptionValue
 
 struct Option
 {
-	enum Type { CHECKBOX, NUMBER, LIST, NUMBER_LIST };
+	enum Type { CHECKBOX, NUMBER, LIST, NUMBER_LIST, SLIDER };
 	int control_id;
 	Type type;
 	const char* key; // in the config

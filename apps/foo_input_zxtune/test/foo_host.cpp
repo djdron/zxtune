@@ -1,6 +1,6 @@
 // Minimal foobar2000 replacement for Linux: opens and plays files using the component,
 // prints everything the component returns and hash of the sound, so output of two builds can be compared with diff
-// usage: foo_host [--set <option>=<number>]... <files...>
+// usage: foo_host [--set <option>=<number>]... [--change <option>=<number>]... <files...>
 //        foo_host --info | --options
 // names of the options are in foo_options.cpp, without "foo_input_zxtune."
 
@@ -188,6 +188,9 @@ private:
 
 // settings
 
+static std::map<std::string, int64_t> changes; // options changed while playing
+static std::map<std::string, int64_t>* options = nullptr;
+
 class HostConfig : public fb2k::configStore
 {
 public:
@@ -356,10 +359,11 @@ static void PlayTrack(const input_entry::ptr& input, const char* path, unsigned 
 	file_info_impl info;
 	decoder->get_info(id, info, abort);
 	CHECK(info.get_length() == length);
-	decoder->initialize(id, 0, abort);
+	decoder->initialize(id, changes.empty() ? 0 : input_flag_playback, abort);
 
 	Hash hash;
 	double peak = 0;
+	double width = 0; // maximal difference between channels
 	audio_chunk_impl chunk;
 	const auto play = [&](unsigned seconds)
 	{
@@ -375,10 +379,24 @@ static void PlayTrack(const input_entry::ptr& input, const char* path, unsigned 
 				hash.Add(uint8_t(value));
 				hash.Add(uint8_t(value >> 8));
 				peak = std::max(peak, std::fabs(sample));
+				if(i % 2)
+					width = std::max(width, std::fabs(sample - chunk.get_data()[i - 1]));
 			}
 		}
 		return played;
 	};
+	const auto original = *options;
+	if(!changes.empty())
+	{
+		play(4);
+		const double before = width;
+		for(const auto& c : changes)
+			(*options)[c.first] = c.second;
+		play(1);
+		width = 0;
+		play(3);
+		printf(" stereo width before the change %.4f, after %.4f\n", before, width);
+	}
 	const auto start = play(8);
 	CHECK(decoder->can_seek());
 	decoder->seek(length / 2, abort);
@@ -387,6 +405,7 @@ static void PlayTrack(const input_entry::ptr& input, const char* path, unsigned 
 	const auto again = play(1);
 	printf(" >%u samples=%llu+%llu+%llu|peak=%.3f|%016llx\n", id, (unsigned long long)start, (unsigned long long)middle, (unsigned long long)again, peak,
 		(unsigned long long)hash.value);
+	*options = original;
 }
 
 static void PlayFile(const input_entry::ptr& input, const char* path)
@@ -435,6 +454,7 @@ int main(int argc, char** argv)
 	host.Add<metadb>(fb2k::service_new<HostMetadb>());
 	host.Add<hasher_md5>(fb2k::service_new<HostHasher>());
 	host.Add<fb2k::configStore>(config);
+	options = &config->ints;
 
 	input_entry::ptr input;
 	service_enum_t<input_entry> inputs;
@@ -444,7 +464,7 @@ int main(int argc, char** argv)
 		return 1;
 	}
 	int arg = 1;
-	for(; arg + 1 < argc && !strcmp(argv[arg], "--set"); arg += 2)
+	for(; arg + 1 < argc && (!strcmp(argv[arg], "--set") || !strcmp(argv[arg], "--change")); arg += 2)
 	{
 		const std::string option = argv[arg + 1];
 		const auto pos = option.find('=');
@@ -456,12 +476,12 @@ int main(int argc, char** argv)
 			return 1;
 		}
 		const std::string name = "foo_input_zxtune." + option.substr(0, pos);
-		config->ints[name] = value;
+		(strcmp(argv[arg], "--change") ? config->ints : changes)[name] = value;
 		config->unused.insert(name);
 	}
 	if(arg == argc)
 	{
-		printf("usage: foo_host [--set <option>=<number>]... <files...>\n       foo_host --info | --options\n");
+		printf("usage: foo_host [--set <option>=<number>]... [--change <option>=<number>]... <files...>\n       foo_host --info | --options\n");
 		return 1;
 	}
 	if(!strcmp(argv[arg], "--info"))

@@ -223,6 +223,12 @@ public:
 	{
 		if(!input_player)
 			return 0;
+		const unsigned version = OptionsVersion();
+		if(options_version != version)
+		{
+			options_version = version;
+			input_player->ApplyOptions();
+		}
 		std::vector<Sound::Sample> buf(count/raw_channels);
 		const size_t samples = input_player->RenderSound(buf.data(), buf.size());
 		const float scale = 1.0f/(1 << (Sound::Sample::BITS - 1));
@@ -239,6 +245,7 @@ public:
 			return false;
 		input_player.reset();
 		current = subsong;
+		options_version = OptionsVersion();
 		input_player = ZXTune::PlayerWrapper::Create(*input_modules[current].module);
 		return !!input_player;
 	}
@@ -270,6 +277,7 @@ public:
 	Modules					input_modules;
 	size_t					current = 0; // index of the module being played
 	ZXTune::PlayerWrapper::Ptr input_player;
+	unsigned options_version = 0; // used by the player
 	double length = 0.0; // total length of all the subsongs
 	bool single_subsong = false;
 };

@@ -272,8 +272,10 @@ void Gym_Emu::run_pcm( byte const pcm_in [], int pcm_count )
 	int next_pcm_count = 0;
 	const byte* p = this->pos;
 	int cmd;
-	while ( (cmd = *p++) != 0 )
+	while ( p < file_end() && (cmd = *p++) != 0 )
 	{
+		if ( file_end() - p < (cmd <= 2 ? 2 : 1) )
+			break;
 		int data = *p++;
 		if ( cmd <= 2 )
 			++p;
@@ -326,6 +328,11 @@ void Gym_Emu::parse_frame()
 	int cmd;
 	while ( pos < file_end() && (cmd = *pos++) != 0 )
 	{
+		if ( file_end() - pos < (cmd <= 2 ? 2 : 1) )
+		{
+			pos = file_end(); // truncated command
+			break;
+		}
 		int data = *pos++;
 		if ( cmd == 1 )
 		{

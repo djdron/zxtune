@@ -367,9 +367,15 @@ static void ASAPInfo_ParseMptSong(ASAPInfo *self, uint8_t const *module, bool *g
 
 static bool ASAPInfo_ParseMpt(ASAPInfo *self, uint8_t const *module, int moduleLen, ASAPModuleType type);
 
-static int ASAPInfo_GetRmtInstrumentFrames(uint8_t const *module, int instrument, int volume, int volumeFrame, bool onExtraPokey);
+// broken files may refer to data outside of the module, 255 finishes parsing of the pattern
+static int ASAPInfo_GetRmtByte(uint8_t const *module, int moduleLen, int offset)
+{
+	return offset >= 0 && offset < moduleLen ? module[offset] : 255;
+}
 
-static void ASAPInfo_ParseRmtSong(ASAPInfo *self, uint8_t const *module, bool *globalSeen, int songLen, int posShift, int pos);
+static int ASAPInfo_GetRmtInstrumentFrames(uint8_t const *module, int moduleLen, int instrument, int volume, int volumeFrame, bool onExtraPokey);
+
+static void ASAPInfo_ParseRmtSong(ASAPInfo *self, uint8_t const *module, int moduleLen, bool *globalSeen, int songLen, int posShift, int pos);
 
 static bool ASAPInfo_ValidateRmt(uint8_t const *module, int moduleLen);
 
@@ -3485,29 +3491,29 @@ static bool ASAPInfo_ParseMpt(ASAPInfo *self, uint8_t const *module, int moduleL
 	return true;
 }
 
-static int ASAPInfo_GetRmtInstrumentFrames(uint8_t const *module, int instrument, int volume, int volumeFrame, bool onExtraPokey)
+static int ASAPInfo_GetRmtInstrumentFrames(uint8_t const *module, int moduleLen, int instrument, int volume, int volumeFrame, bool onExtraPokey)
 {
 	int addrToOffset = ASAPInfo_GetWord(module, 2) - 6;
 	instrument = ASAPInfo_GetWord(module, 14) - addrToOffset + (instrument << 1);
-	if (module[instrument + 1] == 0)
+	if (ASAPInfo_GetRmtByte(module, moduleLen, instrument + 1) == 0)
 		return 0;
 	instrument = ASAPInfo_GetWord(module, instrument) - addrToOffset;
-	int perFrame = module[12];
+	int perFrame = ASAPInfo_GetRmtByte(module, moduleLen, 12);
 	int playerCall = volumeFrame * perFrame;
 	int playerCalls = playerCall;
-	int index = module[instrument] + 1 + playerCall * 3;
-	int indexEnd = module[instrument + 2] + 3;
-	int indexLoop = module[instrument + 3];
+	int index = ASAPInfo_GetRmtByte(module, moduleLen, instrument) + 1 + playerCall * 3;
+	int indexEnd = ASAPInfo_GetRmtByte(module, moduleLen, instrument + 2) + 3;
+	int indexLoop = ASAPInfo_GetRmtByte(module, moduleLen, instrument + 3);
 	if (indexLoop >= indexEnd)
 		return 0;
-	int volumeSlideDepth = module[instrument + 6];
-	int volumeMin = module[instrument + 7];
+	int volumeSlideDepth = ASAPInfo_GetRmtByte(module, moduleLen, instrument + 6);
+	int volumeMin = ASAPInfo_GetRmtByte(module, moduleLen, instrument + 7);
 	static const uint8_t RMT_VOLUME_SILENT[16] = { 16, 8, 4, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1 };
 	if (index >= indexEnd)
 		index = (index - indexEnd) % (indexEnd - indexLoop) + indexLoop;
 	else {
 		do {
-			int vol = module[instrument + index];
+			int vol = ASAPInfo_GetRmtByte(module, moduleLen, instrument + index);
 			if (onExtraPokey)
 				vol >>= 4;
 			if ((vol & 15) >= RMT_VOLUME_SILENT[volume])
@@ -3528,7 +3534,7 @@ static int ASAPInfo_GetRmtInstrumentFrames(uint8_t const *module, int instrument
 			silentLoop = true;
 			index = indexLoop;
 		}
-		int vol = module[instrument + index];
+		int vol = ASAPInfo_GetRmtByte(module, moduleLen, instrument + index);
 		if (onExtraPokey)
 			vol >>= 4;
 		if ((vol & 15) >= RMT_VOLUME_SILENT[volume]) {
@@ -3547,10 +3553,10 @@ static int ASAPInfo_GetRmtInstrumentFrames(uint8_t const *module, int instrument
 	return playerCalls / perFrame;
 }
 
-static void ASAPInfo_ParseRmtSong(ASAPInfo *self, uint8_t const *module, bool *globalSeen, int songLen, int posShift, int pos)
+static void ASAPInfo_ParseRmtSong(ASAPInfo *self, uint8_t const *module, int moduleLen, bool *globalSeen, int songLen, int posShift, int pos)
 {
 	int addrToOffset = ASAPInfo_GetWord(module, 2) - 6;
-	int tempo = module[11];
+	int tempo = ASAPInfo_GetRmtByte(module, moduleLen, 11);
 	int frames = 0;
 	int songOffset = ASAPInfo_GetWord(module, 20) - addrToOffset;
 	int patternLoOffset = ASAPInfo_GetWord(module, 16) - addrToOffset;
@@ -3571,16 +3577,16 @@ static void ASAPInfo_ParseRmtSong(ASAPInfo *self, uint8_t const *module, bool *g
 		}
 		seen[pos] = 1;
 		globalSeen[pos] = true;
-		if (module[songOffset + (pos << posShift)] == 254) {
-			pos = module[songOffset + (pos << posShift) + 1];
+		if (ASAPInfo_GetRmtByte(module, moduleLen, songOffset + (pos << posShift)) == 254) {
+			pos = ASAPInfo_GetRmtByte(module, moduleLen, songOffset + (pos << posShift) + 1);
 			continue;
 		}
 		for (int ch = 0; ch < 1 << posShift; ch++) {
-			int p = module[songOffset + (pos << posShift) + ch];
+			int p = ASAPInfo_GetRmtByte(module, moduleLen, songOffset + (pos << posShift) + ch);
 			if (p == 255)
 				blankRows[ch] = 256;
 			else {
-				patternOffset[ch] = patternBegin[ch] = module[patternLoOffset + p] + (module[patternHiOffset + p] << 8) - addrToOffset;
+				patternOffset[ch] = patternBegin[ch] = ASAPInfo_GetRmtByte(module, moduleLen, patternLoOffset + p) + (ASAPInfo_GetRmtByte(module, moduleLen, patternHiOffset + p) << 8) - addrToOffset;
 				if (patternOffset[ch] < 0)
 					return;
 				blankRows[ch] = 0;
@@ -3589,14 +3595,14 @@ static void ASAPInfo_ParseRmtSong(ASAPInfo *self, uint8_t const *module, bool *g
 		for (int i = 0; i < songLen; i++)
 			if (seen[i] == 1)
 				seen[i] = 2;
-		for (int patternRows = module[10]; --patternRows >= 0;) {
+		for (int patternRows = ASAPInfo_GetRmtByte(module, moduleLen, 10); --patternRows >= 0;) {
 			for (int ch = 0; ch < 1 << posShift; ch++) {
 				if (--blankRows[ch] > 0)
 					continue;
-				for (;;) {
-					int i = module[patternOffset[ch]++];
+				for (int jumps = 0;;) {
+					int i = ASAPInfo_GetRmtByte(module, moduleLen, patternOffset[ch]++);
 					if ((i & 63) < 62) {
-						i += module[patternOffset[ch]++] << 8;
+						i += ASAPInfo_GetRmtByte(module, moduleLen, patternOffset[ch]++) << 8;
 						if ((i & 63) != 61) {
 							instrumentNo[ch] = i >> 10;
 							instrumentFrame[ch] = frames;
@@ -3606,7 +3612,7 @@ static void ASAPInfo_ParseRmtSong(ASAPInfo *self, uint8_t const *module, bool *g
 						break;
 					}
 					if (i == 62) {
-						blankRows[ch] = module[patternOffset[ch]++];
+						blankRows[ch] = ASAPInfo_GetRmtByte(module, moduleLen, patternOffset[ch]++);
 						break;
 					}
 					if ((i & 63) == 62) {
@@ -3614,11 +3620,11 @@ static void ASAPInfo_ParseRmtSong(ASAPInfo *self, uint8_t const *module, bool *g
 						break;
 					}
 					if ((i & 191) == 63) {
-						tempo = module[patternOffset[ch]++];
+						tempo = ASAPInfo_GetRmtByte(module, moduleLen, patternOffset[ch]++);
 						continue;
 					}
-					if (i == 191) {
-						patternOffset[ch] = patternBegin[ch] + module[patternOffset[ch]];
+					if (i == 191 && ++jumps < 256) {
+						patternOffset[ch] = patternBegin[ch] + ASAPInfo_GetRmtByte(module, moduleLen, patternOffset[ch]);
 						continue;
 					}
 					patternRows = -1;
@@ -3635,7 +3641,7 @@ static void ASAPInfo_ParseRmtSong(ASAPInfo *self, uint8_t const *module, bool *g
 	int instrumentFrames = 0;
 	for (int ch = 0; ch < 1 << posShift; ch++) {
 		int frame = instrumentFrame[ch];
-		frame += ASAPInfo_GetRmtInstrumentFrames(module, instrumentNo[ch], volumeValue[ch], volumeFrame[ch] - frame, ch >= 4);
+		frame += ASAPInfo_GetRmtInstrumentFrames(module, moduleLen, instrumentNo[ch], volumeValue[ch], volumeFrame[ch] - frame, ch >= 4);
 		if (instrumentFrames < frame)
 			instrumentFrames = frame;
 	}
@@ -3681,7 +3687,7 @@ static bool ASAPInfo_ParseRmt(ASAPInfo *self, uint8_t const *module, int moduleL
 		return false;
 	int blockLen = ASAPInfo_GetWord(module, 4) + 1 - self->music;
 	int songLen = ASAPInfo_GetWord(module, 4) + 1 - ASAPInfo_GetWord(module, 20);
-	if (posShift == 3 && (songLen & 4) != 0 && module[6 + blockLen - 4] == 254)
+	if (posShift == 3 && (songLen & 4) != 0 && ASAPInfo_GetRmtByte(module, moduleLen, 6 + blockLen - 4) == 254)
 		songLen += 4;
 	songLen >>= posShift;
 	if (songLen >= 256)
@@ -3691,7 +3697,7 @@ static bool ASAPInfo_ParseRmt(ASAPInfo *self, uint8_t const *module, int moduleL
 	for (int pos = 0; pos < songLen && self->songs < 32; pos++) {
 		if (!globalSeen[pos]) {
 			self->songPos[self->songs] = (uint8_t) pos;
-			ASAPInfo_ParseRmtSong(self, module, globalSeen, songLen, posShift, pos);
+			ASAPInfo_ParseRmtSong(self, module, moduleLen, globalSeen, songLen, posShift, pos);
 		}
 	}
 	self->fastplay = 312 / perFrame;

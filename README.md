@@ -246,6 +246,9 @@ XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which
 ## 0.0.12
 - [+] Stereo separation option
 - [*] Sound options are applied without restart of playback
+- [*] Fixes from the latest zxtune sources:
+  - sound of ASC Sound Master, Sound Tracker Pro, Fast Tracker, ProDigiTracker, Pro Tracker 2 and 3 modules (slides, noise, retrigger)
+  - opening of some Fast Tracker and SPC files
 - [*] Fixed opening of SSF files where all the data is stored in libraries (e.g. Nights Into Dreams)
 - [*] Fixed disabling of formats with several tracks in a file (SID, NSF, SAP, HES, GBS, KSS etc.) in Preferences
 

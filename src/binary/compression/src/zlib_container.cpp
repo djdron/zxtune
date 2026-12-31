@@ -28,7 +28,7 @@ namespace Binary::Compression::Zlib
     const void* Start() const override
     {
       Unpack();
-      return Unpacked->Start();
+      return Unpacked ? Unpacked->Start() : nullptr;
     }
 
     std::size_t Size() const override
@@ -40,20 +40,21 @@ namespace Binary::Compression::Zlib
       else
       {
         Unpack();
-        return Unpacked->Size();
+        return Unpacked ? Unpacked->Size() : 0;
       }
     }
 
     Ptr GetSubcontainer(std::size_t offset, std::size_t size) const override
     {
       Unpack();
-      return Unpacked->GetSubcontainer(offset, size);
+      return Unpacked ? Unpacked->GetSubcontainer(offset, size) : Ptr();
     }
 
   private:
     void Unpack() const
     {
-      if (!Unpacked)
+      // result may be empty
+      if (!Unpacked && Packed)
       {
         Unpacked = Decompress(*Packed, UnpackedSize);
         Packed.reset();

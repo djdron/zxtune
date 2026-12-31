@@ -3040,6 +3040,8 @@ private:
     const V2Sound *getpatch(int pgm) const
     {
         assert(pgm >= 0 && pgm < 128);
+        if (pgm >= int(patchmap->offsets[0] / sizeof(uint32_t))) // broken file
+            pgm = 0;
         return (const V2Sound *)&patchmap->raw_data[patchmap->offsets[pgm]];
     }
 

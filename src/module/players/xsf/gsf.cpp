@@ -32,6 +32,7 @@
 #include <mgba/internal/gba/gba.h>
 
 #include <algorithm>
+#include <array>
 
 #include <mgba-util/vfs.h>
 
@@ -180,6 +181,17 @@ namespace Module::GSF
 
   class GbaCore
   {
+    // emulator reads the cartridge header and a part of code after it, but file without library may have less
+    static constexpr std::size_t MIN_ROM_SIZE = 512;
+
+    template<class T>
+    static VFile* CreatePaddedRom(const T& data)
+    {
+      std::array<uint8_t, MIN_ROM_SIZE> rom = {};
+      std::copy(data.begin(), data.end(), rom.begin());
+      return VFileMemChunk(rom.data(), rom.size());
+    }
+
   public:
     explicit GbaCore(const GbaRom& rom)
       : Core(GBACoreCreate())
@@ -187,7 +199,9 @@ namespace Module::GSF
       Core->init(Core);
       mCoreInitConfig(Core, nullptr);
       // core owns rom file memory, so copy it
-      auto* const romFile = VFileMemChunk(rom.Content.Data.data(), rom.Content.Data.size());
+      auto* const romFile = rom.Content.Data.size() < MIN_ROM_SIZE
+                                ? CreatePaddedRom(rom.Content.Data)
+                                : VFileMemChunk(rom.Content.Data.data(), rom.Content.Data.size());
       Require(romFile != nullptr);
       Core->loadROM(Core, romFile);
       Reset();

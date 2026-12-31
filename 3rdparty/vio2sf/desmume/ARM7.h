@@ -7,7 +7,7 @@ typedef struct ARM7_struct {
   //ARM7 mem
   u8 ARM7_BIOS[0x4000];
   u8 ARM7_ERAM[0x10000];
-  u8 ARM7_REG[0x10000];
+  u8 ARM7_REG[0x1000000]; // the same as address mask, see MMU_Init_Arm7
   u8 ARM7_WIRAM[0x10000];
 } ARM7_struct;
 

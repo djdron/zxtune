@@ -140,6 +140,8 @@ int usf_upload_section(void * state, const uint8_t * data, size_t size)
             if ( size < 4 ) return -1;
             start = get_le32( data ); data += 4; size -= 4;
 
+            if ( size < len || start > 0x4000000 || len > 0x4000000 - start ) return -1;
+
             if ( start + len > USF_STATE->g_rom_size )
             {
                 void * new_rom;
@@ -183,7 +185,7 @@ int usf_upload_section(void * state, const uint8_t * data, size_t size)
             if ( size < 4 ) return -1;
             start = get_le32( data ); data += 4; size -= 4;
 
-            if ( size < len ) return -1;
+            if ( size < len || start > USF_STATE->save_state_size || len > USF_STATE->save_state_size - start ) return -1;
             memcpy( USF_STATE->save_state + start, data, len );
             data += len; size -= len;
 

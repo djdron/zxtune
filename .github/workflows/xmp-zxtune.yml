@@ -89,6 +89,13 @@ jobs:
           nsf=$(git ls-files 'samples/chiptunes/RP2A0X/nsf/*' | head -1)
           "$host" "$plugin" 2 "$sid" "$nsf" > options.log
           result=0
+          pt3=samples/chiptunes/AY-3-8910/pt3/Speccy2.pt3
+          # the last clock rate is the same as the default one
+          for clock in 0 1234567 1750000; do
+            printf 'ZXTune/AYM.ClockRate=0\nZXTune/AYM.CustomClockRate=%d\n' $clock > clock.txt
+            XMP_HOST_CONFIG=clock.txt "$host" "$plugin" 1 "$pt3" | grep '>1 len' > clock$clock.log
+          done
+          cmp clock0.log clock1750000.log && ! cmp -s clock1234567.log clock1750000.log || { echo 'CHECK FAILED: custom clock rate' >> options.log; result=1; }
           "$host" "$plugin" apply samples/chiptunes/AY-3-8910/pt3/Speccy2.pt3 >> options.log 2>&1 || result=$?
           rm -f config.txt
           export XMP_HOST_CONFIG=config.txt

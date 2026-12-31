@@ -116,8 +116,8 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 - They are stored in the `ZXTune` section of `xmplay.ini`. `DisabledFormats` has 8-digit hashes (FNV-1a of ID and description), so a format gets enabled again if its description is changed.
 - `XMPFUNC_REGISTRY::GetString` returns the size without the terminating zero, but the buffer needs a place for it. The last hash lost its last digit because of that, `xmp_host` does the same now.
 - The page is 262x214 dialog units, it fills the whole options window of XMPlay (checked with 100% scale and HiDPI). The sample in the SDK is only 175 units high, so it's possible that old versions of XMPlay have a smaller window.
-- Sound options are applied while playing: the page changes `OptionsVersion()`, then `process()` calls `PlayerWrapper::ApplyOptions()` in the playing thread, and the core players track changes of parameters themselves. Default duration, silence detection and fading are set up when the track is opened, so they are used from the next one. foobar2000 doesn't need this: options have the `needs_restart_playback` flag there.
-- The right part has free space for the stereo separation option.
+- Sound options are applied while playing: the page changes `OptionsVersion()`, then `process()` calls `PlayerWrapper::ApplyOptions()` in the playing thread, and the core players track changes of parameters themselves. Default duration, silence detection and fading are set up when the track is opened, so they are used from the next one. The foobar2000 component does the same, but it has no notifications: `decode_run` calls `ApplyOptions()` every 0.1 s, only for playback, not for converting. Unchanged values don't change the version of parameters, so it's cheap. Only the options used when the track is opened have the `needs_restart_playback` flag there.
+- Stereo separation is common for both plugins: `PlayerWrapper::MixStereo()` mixes the final output, 100% keeps it unchanged. The slider exists only in XMPlay, because Advanced Preferences of foobar2000 have no such control. The right part of the page has no space left for new options.
 - Files with several tracks are opened by separate archive plugins with the same ID as the player ones. Disabling should filter both, see `MultitrackPluginsFilter` in `zxtune_register_plugins.cpp`.
 
 ## Fixes sent to the authors
@@ -153,7 +153,6 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 
 ## Ideas
 
-- **Stereo separation**, [issue #2](https://github.com/djdron/zxtune/issues/2). Plan: one option, 0-100 %, default 100 (sound is unchanged), mid/side mix of the final output in `zxtune_player.h`. No code yet. openmpt already narrows MOD to about 25/75. Really hard panned are digital ZX Spectrum formats (CHI, SQD, STR) and some DSM and AMF files. It's worth asking the reporter which formats he listens to.
 - **Replace the V2M engine with [V2 Redux](https://github.com/spheenik/v2redux)** (CC0), planned for 0.0.12. It plays every format version with the engine of its time. Checked: v6 files are the same as rendered by `v2/synth.asm`, v5 ones have the same spectrum as `genthree/_viruz2a.asm` (both are in [farbrausch/fr_public](https://github.com/farbrausch/fr_public)). Speed is close to the current one: 3.1 s against 2.3 s for 184 s of sound. `swell.v2m` is v5, the exact engine build for it is unknown.
 - **GT2** (Graoumf Tracker 2): openmpt can play it, zxtune doesn't detect it.
 

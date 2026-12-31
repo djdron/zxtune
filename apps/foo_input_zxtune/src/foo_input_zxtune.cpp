@@ -158,6 +158,8 @@ private:
 	Module::Holder::Ptr		input_module;
 	ZXTune::PlayerWrapper::Ptr input_player;
 	bool input_eof = false;
+	bool apply_options = false; // while playing
+	unsigned options_counter = 0;
 
 	Parameters::Accessor::Ptr params;
 
@@ -383,6 +385,8 @@ void input_zxtune::decode_initialize(t_uint32 p_subsong, unsigned p_flags, abort
 
 	input_player = TranslateErrors([&] { return ZXTune::PlayerWrapper::Create(*input_module); });
 	input_eof = false;
+	apply_options = (p_flags & input_flag_playback) != 0; // the result of converting should not depend on changes made during it
+	options_counter = 0;
 	if(!input_player)
 		throw exception_io_unsupported_format();
 
@@ -403,8 +407,13 @@ void input_zxtune::decode_initialize(t_uint32 p_subsong, unsigned p_flags, abort
 }
 bool input_zxtune::decode_run(audio_chunk & p_chunk,abort_callback & p_abort)
 {
-	enum { deltaread = 1024 };
+	enum { deltaread = 1024, options_check_period = 4 }; // about 0.1 second
 	if(input_eof) return false;
+	if(apply_options && ++options_counter >= options_check_period)
+	{
+		options_counter = 0;
+		TranslateErrors([&] { input_player->ApplyOptions(); });
+	}
 	m_buffer.set_size(deltaread * raw_total_sample_width);
 	t_size deltaread_done = TranslateErrors([&] { return input_player->RenderSound(reinterpret_cast<Sound::Sample*>(m_buffer.get_ptr()), deltaread); });
 	if(deltaread_done == 0) return false;//EOF

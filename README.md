@@ -225,11 +225,12 @@ Adds decoding support for various audio formats.
 Preferences / Advanced / Decoding / ZXTune:
 - Default track duration, stop after silence, fade in/out
 - Sample interpolation for digital music (MOD, S3M, XM, IT etc.)
+- Stereo separation: from original sound (100%) to mono (0%), useful for tracks with hard panned channels
 - AY/YM: clock rate, chip type, channels layout, interpolation
 - SID: filter emulation, interpolation
 - SAA1099: clock rate, interpolation
 
-Changes are applied when playback starts. Parameters stored in the track itself (e.g. chip clock rate in YM/VTX) have priority over options.
+Changes are applied while playing, except default duration, silence and fading: playback is restarted for them. Parameters stored in the track itself (e.g. chip clock rate in YM/VTX) have priority over options.
 Use "Reload info from file(s)" for already added tracks after changing default duration.
 
 XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which should be played by XMPlay itself or by other plugins can be disabled there too, it requires restart of XMPlay. Other options are applied while playing, except default duration, silence and fading: they are used from the next track.
@@ -237,6 +238,8 @@ XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which
 # Changelog:
 
 ## 0.0.12
+- [+] Stereo separation option
+- [*] Sound options are applied without restart of playback
 - [*] Fixed disabling of formats with several tracks in a file (SID, NSF, SAP, HES, GBS, KSS etc.) in Preferences
 
 ## 0.0.11

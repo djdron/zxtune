@@ -325,6 +325,11 @@ static HWND page = NULL;
 static HWND Item(int id) { return GetDlgItem(page, id); }
 static bool ApplyEnabled() { return IsWindowEnabled(Item(IDC_APPLY)) != 0; }
 static void Click(int id) { SendMessage(Item(id), BM_CLICK, 0, 0); }
+static void Select(int id, int index)
+{
+	SendMessage(Item(id), CB_SETCURSEL, index, 0);
+	SendMessage(page, WM_COMMAND, MAKEWPARAM(id, CBN_SELCHANGE), (LPARAM)Item(id));
+}
 static std::string ItemText(int id)
 {
 	char text[256] = {};
@@ -365,7 +370,11 @@ static void TestOptions(HMODULE dll, XMPIN* plugin, const char* screenshot)
 	CHECK(ApplyEnabled());
 	SetDlgItemTextA(page, IDC_DURATION, "99999");
 	SetDlgItemTextA(page, IDC_SAA_CLOCK, "");
-	SetDlgItemTextA(page, IDC_AYM_CLOCK, "1234567");
+	CHECK(!IsWindowEnabled(Item(IDC_AYM_CUSTOM_CLOCK)));
+	Select(IDC_AYM_CLOCK, 5);
+	CHECK(ItemText(IDC_AYM_CLOCK) == "Custom");
+	CHECK(IsWindowEnabled(Item(IDC_AYM_CUSTOM_CLOCK)));
+	SetDlgItemTextA(page, IDC_AYM_CUSTOM_CLOCK, "1234567");
 	SendMessage(Item(IDC_AYM_LAYOUT), CB_SETCURSEL, 6, 0);
 	Click(IDC_APPLY);
 	CHECK(!ApplyEnabled());
@@ -373,7 +382,14 @@ static void TestOptions(HMODULE dll, XMPIN* plugin, const char* screenshot)
 	CHECK(ItemText(IDC_SAA_CLOCK) == "8000000");
 	CHECK(config["ZXTune/DefaultDuration"] == "3600");
 	CHECK(config["ZXTune/SAA.ClockRate"] == "8000000");
-	CHECK(config["ZXTune/AYM.ClockRate"] == "1234567");
+	CHECK(config["ZXTune/AYM.ClockRate"] == "0");
+	CHECK(config["ZXTune/AYM.CustomClockRate"] == "1234567");
+	Select(IDC_AYM_CLOCK, 1);
+	CHECK(!IsWindowEnabled(Item(IDC_AYM_CUSTOM_CLOCK)));
+	Click(IDC_APPLY);
+	CHECK(config["ZXTune/AYM.ClockRate"] == "1773400");
+	CHECK(config["ZXTune/AYM.CustomClockRate"] == "1234567");
+	Select(IDC_AYM_CLOCK, 5);
 	CHECK(config["ZXTune/AYM.Layout"] == "6");
 	CHECK(config["ZXTune/Interpolation"] == "1");
 	CHECK(!config.count("ZXTune/DisabledFormats"));
@@ -390,6 +406,7 @@ static void TestOptions(HMODULE dll, XMPIN* plugin, const char* screenshot)
 	CHECK(config["ZXTune/DefaultDuration"] == "180");
 	CHECK(config["ZXTune/AYM.ClockRate"] == "1750000");
 	CHECK(ItemText(IDC_AYM_CLOCK) == "1750000 Pentagon");
+	CHECK(!IsWindowEnabled(Item(IDC_AYM_CUSTOM_CLOCK)));
 	CHECK(!config.count("ZXTune/DisabledFormats"));
 
 	// for the next run: no SID files, no unknown duration above 7 seconds
@@ -439,8 +456,7 @@ static void TestApply(HMODULE dll, XMPIN* plugin, const char* name)
 		return;
 	const auto SetLayout = [](int layout)
 	{
-		SendMessage(Item(IDC_AYM_LAYOUT), CB_SETCURSEL, layout, 0);
-		SendMessage(page, WM_COMMAND, MAKEWPARAM(IDC_AYM_LAYOUT, CBN_SELCHANGE), (LPARAM)Item(IDC_AYM_LAYOUT));
+		Select(IDC_AYM_LAYOUT, layout);
 		CHECK(ApplyEnabled());
 		Click(IDC_APPLY);
 	};
@@ -455,6 +471,23 @@ static void TestApply(HMODULE dll, XMPIN* plugin, const char* name)
 	StereoWidth(plugin, 0.5, peak);
 	const float restored = StereoWidth(plugin, 3, peak);
 	CHECK(restored > 0.01f);
+	const auto SetSeparation = [](int value)
+	{
+		SendMessage(Item(IDC_STEREO_SEPARATION), TBM_SETPOS, TRUE, value);
+		SendMessage(page, WM_HSCROLL, TB_ENDTRACK, (LPARAM)Item(IDC_STEREO_SEPARATION));
+	};
+	SetSeparation(0);
+	CHECK(ItemText(IDC_STEREO_VALUE) == "0%");
+	CHECK(ApplyEnabled());
+	Click(IDC_APPLY);
+	StereoWidth(plugin, 0.5, peak);
+	const float mixed = StereoWidth(plugin, 3, peak);
+	CHECK(mixed == 0.f && peak > 0.01f);
+	CHECK(config["ZXTune/StereoSeparation"] == "0");
+	Click(IDC_DEFAULTS);
+	CHECK(ItemText(IDC_STEREO_VALUE) == "100%");
+	Click(IDC_APPLY);
+	CHECK(config["ZXTune/StereoSeparation"] == "100");
 	printf("apply: ABC %.4f, mono %.4f, ABC %.4f\n", stereo, mono, restored);
 	plugin->Close();
 	DestroyWindow(host);

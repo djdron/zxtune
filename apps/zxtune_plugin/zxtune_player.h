@@ -82,6 +82,7 @@ public:
 		, Properties(properties)
 		, Renderer(renderer)
 		, Buffer(buffer)
+		, StereoSeparation(GetStereoSeparation())
 	{
 	}
 
@@ -99,6 +100,7 @@ public:
 			auto chunk = Renderer->Render();
             if(chunk.empty())
 				break;
+			MixStereo(chunk);
             Buffer->ApplyData(std::move(chunk));
 		}
 		return result;
@@ -120,7 +122,8 @@ public:
 	// Fading and silence detection are set up once when the player is created.
 	void ApplyOptions()
 	{
-		CopyParameters(*Properties, *Params);
+		CopyOptions(*Properties, *Params);
+		StereoSeparation = GetStereoSeparation();
 	}
 
 	Parameters::Container::Ptr GetParameters() const
@@ -132,23 +135,68 @@ public:
 	{
 		const Parameters::Container::Ptr params = Parameters::Container::Create();
 		const Parameters::Accessor::Ptr properties = holder.GetModuleProperties();
-		CopyParameters(*properties, *params);
+		CopyOptions(*properties, *params);
+		properties->Process(*params); //copy initial properties
 		const BufferRender::Ptr buffer = MakePtr<BufferRender>();
 		const Module::Renderer::Ptr renderer = Module::CreatePipelinedRenderer(holder, params);
 		return MakePtr<PlayerWrapper>(params, properties, renderer, buffer);
 	}
 private:
-	static void CopyParameters(const Parameters::Accessor& properties, Parameters::Container& params)
+	// Properties of the module have priority over options. They are not touched, so version of parameters isn't changed without need
+	class OptionsFilter : public Parameters::Visitor
 	{
-		GetPlaybackOptions(params);
-		//copy initial properties, they have priority over options
-		properties.Process(params);
+	public:
+		OptionsFilter(const Parameters::Accessor& properties, Parameters::Visitor& delegate)
+			: Properties(properties)
+			, Delegate(delegate)
+		{
+		}
+		void SetValue(Parameters::Identifier name, Parameters::IntType val) override
+		{
+			if(!Properties.FindInteger(name))
+				Delegate.SetValue(name, val);
+		}
+		void SetValue(Parameters::Identifier name, StringView val) override
+		{
+			if(!Properties.FindString(name))
+				Delegate.SetValue(name, val);
+		}
+		void SetValue(Parameters::Identifier name, Binary::View val) override
+		{
+			if(!Properties.FindData(name))
+				Delegate.SetValue(name, val);
+		}
+	private:
+		const Parameters::Accessor& Properties;
+		Parameters::Visitor& Delegate;
+	};
+
+	static void CopyOptions(const Parameters::Accessor& properties, Parameters::Container& params)
+	{
+		OptionsFilter filter(properties, params);
+		GetPlaybackOptions(filter);
+	}
+
+	// Moves channels to the center. The result is always between the source values, so it can't be clipped
+	void MixStereo(Sound::Chunk& chunk) const
+	{
+		if(StereoSeparation >= 100)
+			return;
+		const int own = 100 + StereoSeparation;
+		const int other = 100 - StereoSeparation;
+		for(auto& s : chunk)
+		{
+			const int left = s.Left();
+			const int right = s.Right();
+			s = Sound::Sample((left*own + right*other)/200, (right*own + left*other)/200);
+		}
 	}
 
 	const Parameters::Container::Ptr Params;
 	const Parameters::Accessor::Ptr Properties;
 	const Module::Renderer::Ptr Renderer;
 	const BufferRender::Ptr Buffer;
+	int StereoSeparation;
 };
 
 static const auto& GetService()

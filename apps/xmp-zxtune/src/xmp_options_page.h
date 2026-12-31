@@ -9,12 +9,12 @@
 struct OptionValue
 {
 	int value;
-	const char* name; // for numbers: comment
+	const char* name; // for numbers: comment, or the only text if the number is 0
 };
 
 struct Option
 {
-	enum Type { CHECKBOX, NUMBER, LIST, NUMBER_LIST };
+	enum Type { CHECKBOX, NUMBER, LIST, NUMBER_LIST, SLIDER };
 	int control_id;
 	Type type;
 	const char* key; // in the config

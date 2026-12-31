@@ -29,6 +29,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <sound/sound_parameters.h>
 #include <make_ptr.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <set>
@@ -56,8 +57,10 @@ std::vector<Option>& Options()
 		{ IDC_FADEIN, Option::NUMBER, "FadeIn", Output::FADEIN_DEFAULT, 0, 60 },
 		{ IDC_FADEOUT, Option::NUMBER, "FadeOut", Output::FADEOUT_DEFAULT, 0, 60 },
 		{ IDC_INTERPOLATION, Option::CHECKBOX, "Interpolation", Core::DAC::INTERPOLATION_DEFAULT, 0, 1 },
-		{ IDC_AYM_CLOCK, Option::NUMBER_LIST, "AYM.ClockRate", Core::AYM::CLOCKRATE_DEFAULT, Core::AYM::CLOCKRATE_MIN, Core::AYM::CLOCKRATE_MAX,
-			{ { 1750000, "Pentagon" }, { 1773400, "ZX Spectrum" }, { 2000000, "Atari ST" }, { 1000000, "Amstrad CPC" }, { 3500000, "Taganrog" } } },
+		{ IDC_STEREO_SEPARATION, Option::SLIDER, "StereoSeparation", 100, 0, 100 },
+		{ IDC_AYM_CLOCK, Option::NUMBER_LIST, "AYM.ClockRate", Core::AYM::CLOCKRATE_DEFAULT, 0, Core::AYM::CLOCKRATE_MAX,
+			{ { 1750000, "Pentagon" }, { 1773400, "ZX Spectrum" }, { 2000000, "Atari ST" }, { 1000000, "Amstrad CPC" }, { 3500000, "Taganrog" }, { 0, "Custom" } } },
+		{ IDC_AYM_CUSTOM_CLOCK, Option::NUMBER, "AYM.CustomClockRate", Core::AYM::CLOCKRATE_DEFAULT, Core::AYM::CLOCKRATE_MIN, Core::AYM::CLOCKRATE_MAX },
 		{ IDC_AYM_TYPE, Option::LIST, "AYM.Type", Core::AYM::TYPE_DEFAULT, 0, Core::AYM::TYPE_YM,
 			{ { Core::AYM::TYPE_AY, "AY" }, { Core::AYM::TYPE_YM, "YM" } } },
 		{ IDC_AYM_LAYOUT, Option::LIST, "AYM.Layout", Core::AYM::LAYOUT_DEFAULT, 0, Core::AYM::LAYOUT_MONO,
@@ -102,13 +105,19 @@ static std::string FormatHash(const ZXTune::PlayerPlugin& plugin)
 	return FormatHash(std::string(plugin.Id()), std::string(plugin.Description()));
 }
 
+static bool IsValid(const Option& o, int value)
+{
+	return o.values.empty() ? value >= o.min && value <= o.max
+		: std::any_of(o.values.begin(), o.values.end(), [value](const OptionValue& v) { return v.value == value; });
+}
+
 void LoadOptions(XMPFUNC_REGISTRY* registry)
 {
 	xmpfreg = registry;
 	for(auto& o : Options())
 	{
 		int value = 0;
-		o.value = xmpfreg && xmpfreg->GetInt(config_section, o.key, &value) && value >= o.min && value <= o.max ? value : o.def;
+		o.value = xmpfreg && xmpfreg->GetInt(config_section, o.key, &value) && IsValid(o, value) ? value : o.def;
 	}
 	disabled_formats.clear();
 	const DWORD size = xmpfreg ? xmpfreg->GetString(config_section, config_disabled_formats, NULL, 0) : 0;
@@ -209,7 +218,7 @@ void GetPlaybackOptions(Parameters::Visitor& visitor)
 	Set(Output::FADEIN, IDC_FADEIN);
 	Set(Output::FADEOUT, IDC_FADEOUT);
 	Set(Core::DAC::INTERPOLATION, IDC_INTERPOLATION);
-	Set(Core::AYM::CLOCKRATE, IDC_AYM_CLOCK);
+	Set(Core::AYM::CLOCKRATE, OptionValueOf(IDC_AYM_CLOCK) ? IDC_AYM_CLOCK : IDC_AYM_CUSTOM_CLOCK);
 	Set(Core::AYM::TYPE, IDC_AYM_TYPE);
 	Set(Core::AYM::LAYOUT, IDC_AYM_LAYOUT);
 	Set(Core::AYM::INTERPOLATION, IDC_AYM_INTERPOLATION);
@@ -217,6 +226,11 @@ void GetPlaybackOptions(Parameters::Visitor& visitor)
 	Set(Core::SID::INTERPOLATION, IDC_SID_INTERPOLATION);
 	Set(Core::SAA::CLOCKRATE, IDC_SAA_CLOCK);
 	Set(Core::SAA::INTERPOLATION, IDC_SAA_INTERPOLATION);
+}
+
+int GetStereoSeparation()
+{
+	return OptionValueOf(IDC_STEREO_SEPARATION);
 }
 
 }

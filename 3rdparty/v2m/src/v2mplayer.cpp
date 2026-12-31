@@ -97,10 +97,15 @@ bool V2MPlayer::InitBase(const void *a_v2m)
         m_base.speechdata = (const char *)d;
         d += spsize;
         const uint32_t *p32 = (const uint32_t*)m_base.speechdata;
-        uint32_t n = *(p32++);
+        uint32_t n = spsize >= 4 ? *(p32++) : 0;
+        if (n > 256)
+            n = 256;
+        if (n && n > spsize / 4 - 1)
+            n = spsize / 4 - 1;
         for (uint32_t i = 0; i < n; i++)
         {
-            m_base.speechptrs[i] = m_base.speechdata + *(p32++);
+            const uint32_t offset = *(p32++);
+            m_base.speechptrs[i] = offset < spsize ? m_base.speechdata + offset : " ";
         }
     }
 
@@ -163,13 +168,13 @@ void V2MPlayer::Tick()
         return;
 
     m_state.tick += m_state.nexttime-m_state.time;
-    while (m_state.tick >= m_base.timediv)
+    while (m_base.timediv && m_state.tick >= m_base.timediv)
     {
         m_state.tick -= m_base.timediv;
         m_state.beat++;
     }
-    uint32_t qpb=(m_state.num*4/m_state.den);
-    while (m_state.beat >= qpb)
+    uint32_t qpb=m_state.den ? (m_state.num*4/m_state.den) : 0;
+    while (qpb && m_state.beat >= qpb)
     {
         m_state.beat -= qpb;
         m_state.bar++;
@@ -177,6 +182,7 @@ void V2MPlayer::Tick()
 
     m_state.time = m_state.nexttime;
     m_state.nexttime = (uint32_t)-1;
+    // data bytes of MIDI messages are 7-bit, else synth misses the end of stream in broken files
     uint8_t *mptr = m_midibuf;
     uint32_t laststat = -1;
 
@@ -201,7 +207,7 @@ void V2MPlayer::Tick()
         if (sc.pcnr < bc.pcnum && m_state.time == sc.pcnt)
         {
             PUTSTAT(0xc0 | ch)
-            *mptr ++= (sc.lastpc += sc.pcptr[3*bc.pcnum]);
+            *mptr ++= (sc.lastpc += sc.pcptr[3*bc.pcnum]) & 0x7f;
             sc.pcnr++;
             sc.pcptr++;
             UPDATENT2(sc.pcnr, sc.pcnt, sc.pcptr, bc.pcnum);
@@ -217,7 +223,7 @@ void V2MPlayer::Tick()
                 {
                     PUTSTAT(0xb0 | ch)
                     *mptr ++= cn+1;
-                    *mptr ++= (scc.lastcc += scc.ccptr[3*bcc.ccnum]);
+                    *mptr ++= (scc.lastcc += scc.ccptr[3*bcc.ccnum]) & 0x7f;
                     scc.ccnr++;
                     scc.ccptr++;
                     UPDATENT2(scc.ccnr, scc.ccnt, scc.ccptr, bcc.ccnum);
@@ -229,8 +235,8 @@ void V2MPlayer::Tick()
         if (sc.pbnr < bc.pbnum && m_state.time == sc.pbnt)
         {
             PUTSTAT(0xe0|ch)
-            *mptr ++= (sc.lastpb0 += sc.pbptr[3*bc.pcnum]);
-            *mptr ++= (sc.lastpb1 += sc.pbptr[4*bc.pcnum]);
+            *mptr ++= (sc.lastpb0 += sc.pbptr[3*bc.pcnum]) & 0x7f;
+            *mptr ++= (sc.lastpb1 += sc.pbptr[4*bc.pcnum]) & 0x7f;
             sc.pbnr++;
             sc.pbptr++;
             UPDATENT2(sc.pbnr,sc.pbnt,sc.pbptr,bc.pbnum);
@@ -240,9 +246,15 @@ void V2MPlayer::Tick()
         // 4. process notes
         while (sc.notenr < bc.notenum && m_state.time==sc.notent)
         {
-            PUTSTAT(0x90 | ch)
-            *mptr ++= (sc.lastnte += sc.noteptr[3*bc.notenum]);
-            *mptr ++= (sc.lastvel += sc.noteptr[4*bc.notenum]);
+            sc.lastnte += sc.noteptr[3*bc.notenum];
+            sc.lastvel += sc.noteptr[4*bc.notenum];
+            // too many notes at once are possible only in broken files
+            if (mptr < m_midibuf + sizeof(m_midibuf) - 1024)
+            {
+                PUTSTAT(0x90 | ch)
+                *mptr ++= sc.lastnte & 0x7f;
+                *mptr ++= sc.lastvel & 0x7f;
+            }
             sc.notenr++;
             sc.noteptr++;
             UPDATENT2(sc.notenr, sc.notent, sc.noteptr, bc.notenum);

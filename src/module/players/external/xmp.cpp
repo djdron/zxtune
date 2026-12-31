@@ -155,18 +155,45 @@ namespace Module::Xmp
 
     void Reset() override
     {
-      Params.Reset();
-      Ctx->Call(&::xmp_restart_module);
+      Restart();
       TotalDuration = {};
     }
 
     void SetPosition(Time::AtMillisecond request) override
     {
       static_assert(request.PER_SECOND == DurationType::PER_SECOND, "Fail");
-      Ctx->Call(&::xmp_seek_time, int(request.Get()));
+      const auto target = static_cast<int>(request.Get());
+      if (target < State.time || target == 0)
+      {
+        Restart();
+      }
+      if (target == 0)
+      {
+        return;
+      }
+      // moves only to the beginning of the order, so skip the rest
+      Ctx->Call(&::xmp_seek_time, target);
+      const auto loops = State.loop_count;
+      for (int prevTime = 0;; prevTime = State.time)
+      {
+        Ctx->Call(&::xmp_play_frame);
+        Ctx->Call(&::xmp_get_frame_info, &State);
+        if (State.time >= target || State.time < prevTime || State.loop_count != loops)
+        {
+          break;
+        }
+      }
     }
 
   private:
+    void Restart()
+    {
+      // xmp_restart_module keeps the current order, so the following seek inside of it is ignored
+      Ctx->Call(&::xmp_start_player, static_cast<int>(SoundFreq), 0);
+      Params.Reset();
+      State = {};
+    }
+
     void ApplyParameters()
     {
       if (Params.IsChanged())

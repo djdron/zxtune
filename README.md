@@ -237,6 +237,12 @@ XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which
 
 # Changelog:
 
+## XMPlay plugin rev.5
+- [+] Options page: Options / Decoders / ZXTune
+- [+] Formats can be disabled, so they are played by XMPlay itself or by other plugins
+- [+] Options of sound: AY/YM, SID, SAA1099, interpolation, stereo separation. They are applied while playing
+- [+] Default track duration, stop after silence, fade in/out
+
 ## 0.0.12
 - [+] Stereo separation option
 - [*] Sound options are applied without restart of playback

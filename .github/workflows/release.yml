@@ -68,6 +68,8 @@ jobs:
               title="XMPlay plugin rev.$version"
               grep -qF "\"ZXTune Player (rev.$version)\"" apps/xmp-zxtune/src/xmp_zxtune.cpp || fail "Version in xmp_zxtune.cpp is not rev.$version"
               echo "XMPlay plugin based on zxtune $(sed -n 's/^"based on \(r[0-9]*\).*/\1/p' apps/xmp-zxtune/src/xmp_zxtune.cpp). Copy \`xmp-zxtune.dll\` to the folder of XMPlay." > notes.md
+              tr -d '\r' < README.md | awk -v v="## XMPlay plugin rev.$version" '$0 == v { on = 1; print ""; next } on && /^(## |Previous versions)/ { exit } on' >> notes.md
+              grep -q '^- ' notes.md || fail "No changes of XMPlay plugin rev.$version in README.md"
               ;;
             *) fail "Unknown tag $TAG" ;;
           esac

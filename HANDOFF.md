@@ -15,7 +15,7 @@ All the work is in the `cmake` branch (default). Upstream uses its own makefiles
 
 - Based on upstream `r5112` (`c94a1d16d`, 2026-10-02).
 - foobar2000 component 0.0.11 is [published](https://www.foobar2000.org/components/view/foo_input_zxtune) on 2026-12-29.
-- XMPlay plugin is rev.4, ported from the 2015 code. The options page is in `cmake`, not released yet.
+- XMPlay plugin is ported from the 2015 code. The version in `cmake` is rev.5, it adds the options page. It is released when the tag `xmp-zxtune-rev5` exists.
 - The `fb2k-component` of 0.0.11 is built from `fd324a7e6`: [artifacts](https://github.com/djdron/zxtune/actions/runs/52594217287). Only this file was changed after it.
 
 ## Layout
@@ -70,8 +70,8 @@ XMPlay and foobar2000 work on Windows 7, but the runtime library of MSVC 14.51+ 
 
 `release.yml` publishes GitHub releases by tags: `foo_input_zxtune-0.0.12` for the foobar2000 component, `xmp-zxtune-rev5` for the XMPlay plugin.
 
-1. Change the version: `DECLARE_COMPONENT_VERSION` in `foo_input_zxtune.cpp` and two `MACOSX_BUNDLE_*VERSION*` lines in `CMakeLists.txt`, or `about_short` in `xmp_zxtune.cpp`. The workflow compares them with the tag.
-2. For foobar2000 add the `## 0.0.12` section with the list of changes to `README.md`, it becomes the text of the release.
+1. Change the version: `DECLARE_COMPONENT_VERSION` in `foo_input_zxtune.cpp` and two `MACOSX_BUNDLE_*VERSION*` lines in `CMakeLists.txt`, or `about_short` in `xmp_zxtune.cpp` and two lines in `xmp_zxtune.rc`. The workflow compares them with the tag.
+2. For foobar2000 add the `## 0.0.12` section with the list of changes to `README.md`, for XMPlay it is `## XMPlay plugin rev.5`. It becomes the text of the release.
 3. Push the tag. The plugin is built from the tagged commit and published.
 4. Upload the same file to foobar2000.org, there is no automation for it.
 
@@ -148,7 +148,6 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 
 - [ ] Finish checking both plugins in the real players and on Windows 7. They were tested mostly with test hosts. XMPlay: seeking to the very end of track (it hung once in Contra Advance minigsf, fixed in `dedf84f73`), seeking in SID and NSF, subsongs, info windows, who opens MOD/XM/IT/S3M. foobar2000: a playlist made with 0.0.10. Already checked in foobar2000: V2M, SAP, HES, minigsf (in a folder and in 7z), preferences, no noise between GSF tracks. A piece of the previous track in XMPlay with Bluetooth headphones is not a plugin problem: it happens with mp3 and flac too.
 - [ ] Merge `pr-review` (fixes made after the review of the upstream PRs: GSF DC offset, short SID skips, HES unmapped memory, SAP seeking) when the author answers, and add it to the changelog of 0.0.12.
-- [ ] Change the XMPlay plugin to rev.5 (`about_short`) for the next release.
 - [ ] Delete the `arm64ec` branch if its history is not needed (5 commits which are not in `cmake`).
 
 ## Ideas

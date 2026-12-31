@@ -44,7 +44,7 @@ static XMPFUNC_IN*		xmpfin;
 static XMPFUNC_MISC*	xmpfmisc;
 static XMPFUNC_FILE*	xmpffile;
 
-static const char* about_short = "ZXTune Player (rev.4)";
+static const char* about_short = "ZXTune Player (rev.5)";
 static const char* about_text = \
 "ZXTune (C) 2008 - 2026 by Vitamin/CAIG.\n"
 "based on r5112\n"

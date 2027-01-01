@@ -27,4 +27,8 @@ namespace Module
 
   //! @throws Error
   void ResolveAdditionalFiles(const AdditionalFilesSource& source, const AdditionalFiles& files);
+
+  //! Failure to get the companion is not an error
+  //! @return true if the companion was found and applied
+  bool ResolveCompanionFile(const AdditionalFilesSource& source, StringView moduleName, const CompanionFile& file);
 }  // namespace Module

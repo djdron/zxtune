@@ -602,6 +602,9 @@ public:
 	bool LoadExternalSample(SAMPLEINDEX smp, const mpt::PathString &filename);
 #endif // MPT_EXTERNAL_SAMPLES
 
+	// ZXTune: contents of the Startrekker companion file (.nt / .as) for modules loaded from memory, set before loading
+	std::string m_startrekkerInstruments;
+
 	bool m_bIsRendering = false;
 	TimingInfo m_TimingInfo; // only valid if !m_bIsRendering
 

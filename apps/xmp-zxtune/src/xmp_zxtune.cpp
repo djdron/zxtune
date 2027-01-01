@@ -114,22 +114,24 @@ static Binary::Container::Ptr ReadFile(XMPFILE file)
 class XmpFilesSource : public Module::AdditionalFilesSource
 {
 public:
-	XmpFilesSource(const std::string& file_path) : dir(file_path.substr(0, file_path.find_last_of("\\/|") + 1)) {}
-	Binary::Container::Ptr Get(StringView name) const override
+	XmpFilesSource(const std::string& file_path) : dir(file_path.substr(0, file_path.find_last_of("\\/|") + 1)), name(file_path.substr(dir.size())) {}
+	Binary::Container::Ptr Get(StringView file) const override
 	{
-		const std::string path = dir + std::string(name);
+		const std::string path = dir + std::string(file);
 		Binary::Container::Ptr data;
-		if(XMPFILE file = xmpffile->Open(path.c_str()))
+		if(XMPFILE f = xmpffile->Open(path.c_str()))
 		{
-			data = ReadFile(file);
-			xmpffile->Close(file);
+			data = ReadFile(f);
+			xmpffile->Close(f);
 		}
 		if(!data)
 			throw Error(THIS_LINE, "Failed to open " + path);
 		return data;
 	}
+	const std::string& FileName() const { return name; }
 private:
 	const std::string dir;
+	const std::string name;
 };
 
 class xmp_zxtune
@@ -181,6 +183,10 @@ public:
 						{
 							return; // unable to play without them
 						}
+					}
+					else if(const auto companion = dynamic_cast<const Module::CompanionFile*>(holder.get()))
+					{
+						Module::ResolveCompanionFile(files_source, files_source.FileName(), *companion);
 					}
 				}
 				const auto props = holder->GetModuleProperties();

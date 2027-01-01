@@ -42,4 +42,26 @@ namespace Module
       throw Error(THIS_LINE, translate("Failed to resolve additional files.")).AddSuberror(err);
     }
   }
+
+  bool ResolveCompanionFile(const AdditionalFilesSource& source, StringView moduleName, const CompanionFile& file)
+  {
+    for (const auto& suffix : file.GetCompanionSuffixes())
+    {
+      try
+      {
+        if (auto data = source.Get(String{moduleName} + suffix))
+        {
+          if (const_cast<CompanionFile&>(file).SetCompanion(std::move(data)))
+          {
+            return true;
+          }
+        }
+      }
+      catch (const Error&)
+      {
+        // optional
+      }
+    }
+    return false;
+  }
 }  // namespace Module

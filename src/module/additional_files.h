@@ -23,4 +23,16 @@ namespace Module
     virtual Strings::Array Enumerate() const = 0;
     virtual void Resolve(StringView name, Binary::Container::Ptr data) = 0;
   };
+
+  //! Optional file with the name of the module file and some suffix, module can be played without it
+  class CompanionFile
+  {
+  public:
+    virtual ~CompanionFile() = default;
+
+    //! Suffixes to try, in order of preference
+    virtual Strings::Array GetCompanionSuffixes() const = 0;
+    //! @return false if data is not suitable and the next suffix should be tried
+    virtual bool SetCompanion(Binary::Container::Ptr data) = 0;
+  };
 }  // namespace Module

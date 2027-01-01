@@ -211,11 +211,46 @@ private:
 	abort_callback& m_abort;
 	pfc::string8 file_dir;
 };
+// Files required by the module or the optional one with almost the same name
+static void ResolveFiles(const Module::Holder& holder, const std::string& file_path, abort_callback& p_abort)
+{
+	struct OptionalFilesSource : public FoobarFilesSource
+	{
+		using FoobarFilesSource::FoobarFilesSource;
+		Binary::Container::Ptr Get(StringView _name) const override
+		{
+			try
+			{
+				return FoobarFilesSource::Get(_name);
+			}
+			catch(const exception_aborted&)
+			{
+				throw;
+			}
+			catch(const std::exception&)
+			{
+				return {};
+			}
+		}
+	};
+	if(const auto files = dynamic_cast<const Module::AdditionalFiles*>(&holder))
+	{
+		const FoobarFilesSource source(p_abort, file_path);
+		Module::ResolveAdditionalFiles(source, *files);
+	}
+	else if(const auto companion = dynamic_cast<const Module::CompanionFile*>(&holder))
+	{
+		if(filesystem::g_is_remote_safe(file_path.c_str()))
+			return;
+		const OptionalFilesSource source(p_abort, file_path);
+		Module::ResolveCompanionFile(source, file_path.substr(pfc::scan_filename(file_path.c_str())), *companion);
+	}
+}
 void input_zxtune::ParseModules(abort_callback& p_abort)
 {
-	struct ModuleDetector : public Module::DetectCallback, public FoobarFilesSource
+	struct ModuleDetector : public Module::DetectCallback
 	{
-		ModuleDetector(Modules* _mods, abort_callback& _abort, const std::string& _file_path) : modules(_mods), FoobarFilesSource(_abort, _file_path) {}
+		ModuleDetector(Modules* _mods, abort_callback& _abort, const std::string& _file_path) : modules(_mods), abort(_abort), file_path(_file_path) {}
 		Parameters::Container::Ptr CreateInitialProperties(StringView subpath) const override
 		{
 			return Parameters::Container::Create();
@@ -227,15 +262,14 @@ void input_zxtune::ParseModules(abort_callback& p_abort)
 			m.subname = location.GetPath()->AsString();
 			if(m.subname.empty())
 			{
-				if(const auto files = dynamic_cast<const Module::AdditionalFiles*>(holder.get()))
-				{
-					Module::ResolveAdditionalFiles(*this, *files);
-				}
+				ResolveFiles(*holder, file_path, abort);
 			}
 			modules->push_back(m);
 		}
 		virtual Log::ProgressCallback* GetProgress() const override { return NULL; }
 		Modules* modules;
+		abort_callback& abort;
+		const std::string& file_path;
 	};
 
 	ModuleDetector md(&input_modules, p_abort, m_file_path);
@@ -266,11 +300,7 @@ Module::Holder::Ptr input_zxtune::OpenModule(const std::string& subname, abort_c
 	}
 	if(result && subname.empty())
 	{
-		if(const auto files = dynamic_cast<const Module::AdditionalFiles*>(result.get()))
-		{
-			FoobarFilesSource ffs(p_abort, m_file_path);
-			TranslateErrors([&] { Module::ResolveAdditionalFiles(ffs, *files); });
-		}
+		TranslateErrors([&] { ResolveFiles(*result, m_file_path, p_abort); });
 	}
 	return result;
 }

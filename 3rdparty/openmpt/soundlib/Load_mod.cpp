@@ -703,7 +703,7 @@ bool CSoundFile::ReadMOD(FileReader &file, ModLoadingFlags loadFlags)
 			modMagicResult.madeWithTracker = UL_("Tetramed");
 	}
 
-#if defined(MPT_EXTERNAL_SAMPLES) || defined(MPT_BUILD_FUZZER)
+	// ZXTune: this part is always enabled, without MPT_EXTERNAL_SAMPLES the companion file is taken from m_startrekkerInstruments
 	// Detect Startrekker files with external synth instruments.
 	// Note: Synthesized AM samples may overwrite existing samples (e.g. sample 1 in fa.worse face.mod),
 	// hence they are loaded here after all regular samples have been loaded.
@@ -753,6 +753,24 @@ bool CSoundFile::ReadMOD(FileReader &file, ModLoadingFlags loadFlags)
 		// For fuzzing this part of the code, just take random data from patterns
 		FileReader amData = file.GetChunkAt(1084, 31 * 120);
 		m_nInstruments = 31;
+#else
+		FileReader amData{mpt::as_span(m_startrekkerInstruments)};
+		char stMagic[16];
+		if(amData.ReadArray(stMagic))
+		{
+			const mpt::uchar *tracker = nullptr;
+			if(!memcmp(stMagic, "ST1.2 ModuleINFO", 16))
+				tracker = UL_("Startrekker 1.2");
+			else if(!memcmp(stMagic, "ST1.3 ModuleINFO", 16))
+				tracker = UL_("Startrekker 1.3");
+			else if(!memcmp(stMagic, "AudioSculpture10", 16))
+				tracker = UL_("AudioSculpture 1.0");
+			if(tracker != nullptr && amData.Seek(144))
+			{
+				modMagicResult.madeWithTracker = tracker;
+				m_nInstruments = 31;
+			}
+		}
 #endif
 
 		mpt::deterministic_random_device rd;
@@ -778,7 +796,6 @@ bool CSoundFile::ReadMOD(FileReader &file, ModLoadingFlags loadFlags)
 			amData.Skip(120 - sizeof(AMInstrument));
 		}
 	}
-#endif  // MPT_EXTERNAL_SAMPLES || MPT_BUILD_FUZZER
 
 	if((loadFlags & loadSampleData) && isStartrekker && !m_nInstruments)
 	{

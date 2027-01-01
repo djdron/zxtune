@@ -252,6 +252,7 @@ XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which
 - [*] Fixed opening of SSF files where all the data is stored in libraries (e.g. Nights Into Dreams)
 - [*] Fixed disabling of formats with several tracks in a file (SID, NSF, SAP, HES, GBS, KSS etc.) in Preferences
 - [*] Fixed sound of MED4 modules: silence instead of some samples, wrong notes for instruments above 15, samples longer than 64 KB, multi-octave samples
+- [+] Synthesized instruments in Startrekker AM modules, companion file should be in the same folder (e.g. `name.mod.nt` for `name.mod`)
 - [*] Fixed missing instruments in EMOD modules
 - [*] Fixed opening of NSF files for Famicom Disk System and TFM Music Maker 0.5 files saved in 2009-2010
 - [*] Fixed seeking in MED, LIQ, EMOD, FNK, DTT, STX and STIM modules (got to the beginning of the pattern, up to a minute earlier)

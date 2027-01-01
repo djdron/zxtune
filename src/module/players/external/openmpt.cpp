@@ -16,6 +16,7 @@
 #include "debug/log.h"
 #include "formats/chiptune/container.h"
 #include "math/numeric.h"
+#include "module/additional_files.h"
 #include "module/holder.h"
 #include "module/renderer.h"
 #include "parameters/tracking_helper.h"
@@ -250,7 +251,7 @@ namespace Module::MPT
       return MakePtr<Renderer>(Track, samplerate, std::move(params));
     }
 
-  private:
+  protected:
     ModulePtr Track;
     const Parameters::Accessor::Ptr Properties;
   };
@@ -298,6 +299,96 @@ namespace Module::MPT
   const double MIN_DURATION = 0.1;
   const double MAX_DURATION = 4 * 3600;  // Face The Music modules with nested repeats are up to 3 hours long
 
+  using ControlsMap = std::map<std::string, std::string>;
+
+  ModulePtr LoadTrack(Binary::View data, const ControlsMap& controls)
+  {
+    // TODO: specify type filter
+    auto track = std::make_shared<openmpt::module_ext>(data.Start(), data.Size(), nullptr, controls);
+
+    // play all subsongs
+    track->select_subsong(-1);
+
+    // use external repeats control
+    track->set_repeat_count(-1);
+
+    if (!track->get_num_orders() || !Math::InRange(track->get_duration_seconds(), MIN_DURATION, MAX_DURATION))
+    {
+      return {};
+    }
+    return track;
+  }
+
+  bool IsStartrekker(Binary::View data)
+  {
+    const std::size_t MAGIC_OFFSET = 1080;
+    if (data.Size() < MAGIC_OFFSET + 4)
+    {
+      return false;
+    }
+    const StringView magic(safe_ptr_cast<const char*>(data.Start()) + MAGIC_OFFSET, 4);
+    return magic == "FLT4"sv || magic == "FLT8"sv || magic == "EXO4"sv || magic == "EXO8"sv;
+  }
+
+  // Parameters of synthesized (AM) instruments are stored in the separate file, such instruments are silent without it
+  class StartrekkerHolder
+    : public Holder
+    , public Module::CompanionFile
+  {
+  public:
+    StartrekkerHolder(StringView id, ControlsMap controls, Binary::Container::Ptr data, ModulePtr track,
+                      Parameters::Container::Ptr props)
+      : Holder(std::move(track), props)
+      , Id(id)
+      , Controls(std::move(controls))
+      , Data(std::move(data))
+      , Props(std::move(props))
+    {}
+
+    Strings::Array GetCompanionSuffixes() const override
+    {
+      return {".nt", ".NT", ".as", ".AS"};
+    }
+
+    bool SetCompanion(Binary::Container::Ptr data) override
+    {
+      const auto HEADER_SIZE = 144;
+      const auto INSTRUMENTS_SIZE = 31 * 120;
+      const StringView content(safe_ptr_cast<const char*>(data->Start()),
+                               std::min<std::size_t>(data->Size(), HEADER_SIZE + INSTRUMENTS_SIZE));
+      const auto magic = content.substr(0, 16);
+      if (content.size() <= HEADER_SIZE
+          || (magic != "ST1.2 ModuleINFO"sv && magic != "ST1.3 ModuleINFO"sv && magic != "AudioSculpture10"sv))
+      {
+        return false;
+      }
+      try
+      {
+        auto controls = Controls;
+        controls.emplace("load.startrekker_instruments", content);
+        if (auto track = LoadTrack(*Data, controls))
+        {
+          Dbg("Use companion file");
+          PropertiesHelper props(*Props);
+          FillMetadata(Id, *track, props);
+          Track = std::move(track);
+          return true;
+        }
+      }
+      catch (const std::exception& e)
+      {
+        Dbg("Failed to use companion file: {}", e.what());
+      }
+      return false;
+    }
+
+  private:
+    const String Id;
+    const ControlsMap Controls;
+    const Binary::Container::Ptr Data;
+    const Parameters::Container::Ptr Props;
+  };
+
   class Factory : public ExternalParsingFactory
   {
   public:
@@ -314,16 +405,8 @@ namespace Module::MPT
     {
       try
       {
-        // TODO: specify type filter
-        auto track = std::make_shared<openmpt::module_ext>(container.Start(), container.Size(), nullptr, Controls);
-
-        // play all subsongs
-        track->select_subsong(-1);
-
-        // use external repeats control
-        track->set_repeat_count(-1);
-
-        if (!track->get_num_orders() || !Math::InRange(track->get_duration_seconds(), MIN_DURATION, MAX_DURATION))
+        auto track = LoadTrack(container, Controls);
+        if (!track)
         {
           return {};
         }
@@ -331,6 +414,11 @@ namespace Module::MPT
         PropertiesHelper props(*properties);
         FillMetadata(Id, *track, props);
 
+        if (IsStartrekker(container))
+        {
+          return MakePtr<StartrekkerHolder>(Id, Controls, container.GetSubcontainer(0, container.Size()),
+                                            std::move(track), std::move(properties));
+        }
         return MakePtr<Holder>(std::move(track), std::move(properties));
       }
       catch (const std::exception& e)
@@ -342,7 +430,7 @@ namespace Module::MPT
 
   private:
     const String Id;
-    std::map<std::string, std::string> Controls;
+    ControlsMap Controls;
   };
 
   ExternalParsingFactory::Ptr CreateFactory(StringView id)

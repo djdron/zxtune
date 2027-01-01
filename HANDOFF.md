@@ -94,6 +94,7 @@ Expected conflicts, take the upstream versions:
 
 - `src/module/players/external/xmp.cpp` is rewritten in `develop`, our fix (`State = {}`) is not needed anymore.
 - `src/module/players/external/openmpt.cpp` is rewritten too, but `MAX_DURATION` is still 1 hour there. Set 4 hours again, `no return.ftm` from Modland is 3 hours long because of nested repeats.
+- `src/module/players/external/openmpt.cpp`: keep `StartrekkerHolder` (`.nt` / `.as` companion files of Startrekker AM modules, see `Module::CompanionFile`). It needs the `load.startrekker_instruments` ctl, which is our patch of `3rdparty/openmpt` (`libopenmpt_impl.cpp`, `Sndfile.h`, `Load_mod.cpp`). Only foobar2000 and XMPlay plugins look for companions.
 - `src/formats/chiptune/digital/abysshighestexperience.cpp` is already the same as in `develop`.
 
 ## Comparing the sound
@@ -151,6 +152,7 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 - [ ] Merge `pr-review` (fixes made after the review of the upstream PRs: GSF DC offset, short SID skips, HES unmapped memory, SAP seeking) when the author answers, and add it to the changelog of 0.0.12.
 - [ ] `3rdparty/xmp` is an old libxmp, updating it would fix a lot in MED2-4 loaders. Loop, sample length and sanity fixes of `med4_load.c` were taken from the current one, but higher bits of the instrument number in MED4 and instrument numbers in EMOD are wrong there too: candidates for PRs to libxmp.
 - Merges to `cmake`: fast-forward (rebase the branch first if needed), no merge commits.
+- Silent HES from Modland are damaged files, not bugs: `bloody wolf.hes` has reversed order of bits in all the banks, `cosmic fantasy 4.hes` has a broken return from the init code (3 bytes at 0x13A). Copies from hes.joshw.info play well. `dizzy-secret.mod` (Startrekker AM) uses only empty samples.
 - [ ] Crashes on damaged files (`xsf: fix crashes on broken files` and the next 4 commits) are fixed only here, not reported to upstream. Most of them are in `3rdparty`, don't lose them when a library is updated. Found by opening and playing of files with cut end and changed bytes under AddressSanitizer.
 - [ ] Delete the `arm64ec` branch if its history is not needed (5 commits which are not in `cmake`).
 

@@ -1730,6 +1730,7 @@ std::pair<const module_impl::ctl_info *, const module_impl::ctl_info *> module_i
 		{ "load.skip_patterns", ctl_type::boolean },
 		{ "load.skip_plugins", ctl_type::boolean },
 		{ "load.skip_subsongs_init", ctl_type::boolean },
+		{ "load.startrekker_instruments", ctl_type::text },
 		{ "seek.sync_samples", ctl_type::boolean },
 		{ "subsong", ctl_type::integer },
 		{ "play.tempo_factor", ctl_type::floatingpoint },
@@ -1950,6 +1951,8 @@ std::string module_impl::ctl_get_text( std::string_view ctl, bool throw_if_unkno
 	}
 	if ( ctl == "" ) {
 		throw openmpt::exception("empty ctl");
+	} else if ( ctl == "load.startrekker_instruments" ) {
+		return m_sndFile->m_startrekkerInstruments;
 	} else if ( ctl == "play.at_end" ) {
 		switch ( m_ctl_play_at_end )
 		{
@@ -2189,6 +2192,8 @@ void module_impl::ctl_set_text( std::string_view ctl, std::string_view value, bo
 
 	if ( ctl == "" ) {
 		throw openmpt::exception("empty ctl: := " + std::string( value ) );
+	} else if ( ctl == "load.startrekker_instruments" ) {
+		m_sndFile->m_startrekkerInstruments = std::string( value );
 	} else if ( ctl == "play.at_end" ) {
 		if ( value == "fadeout" ) {
 			m_ctl_play_at_end = song_end_action::fadeout_song;

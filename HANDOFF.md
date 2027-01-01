@@ -153,13 +153,15 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 - [ ] `3rdparty/xmp` is an old libxmp, updating it would fix a lot in MED2-4 loaders. Loop, sample length and sanity fixes of `med4_load.c` were taken from the current one, but higher bits of the instrument number in MED4 and instrument numbers in EMOD are wrong there too: candidates for PRs to libxmp.
 - Merges to `cmake`: fast-forward (rebase the branch first if needed), no merge commits.
 - Silent HES from Modland are damaged files, not bugs: `bloody wolf.hes` has reversed order of bits in all the banks, `cosmic fantasy 4.hes` has a broken return from the init code (3 bytes at 0x13A). Copies from hes.joshw.info play well. `dizzy-secret.mod` (Startrekker AM) uses only empty samples.
+- GSF: EEPROM of the emulated console always reads as 0 (`GBASavedataReadEEPROM`), rips rely on it. Our patch of `3rdparty/mgba`, keep it when the library is updated.
+- GBS: bit 6 of the timer mode (`(mode & 0x78) == 0x40`) means interrupt handlers at load address + 0x40 (vertical blank) and + 0x48 (timer). Our patch of `3rdparty/gme` (`Gbs_Core`), libgme does not accept code written by AI.
+- `src/core/plugins/players/external/openmpt_base.cpp`: GT2, XMF, `DSm` and compact `DMF` are added here, not in `develop`.
 - [ ] Crashes on damaged files (`xsf: fix crashes on broken files` and the next 4 commits) are fixed only here, not reported to upstream. Most of them are in `3rdparty`, don't lose them when a library is updated. Found by opening and playing of files with cut end and changed bytes under AddressSanitizer.
 - [ ] Delete the `arm64ec` branch if its history is not needed (5 commits which are not in `cmake`).
 
 ## Ideas
 
 - **Replace the V2M engine with [V2 Redux](https://github.com/spheenik/v2redux)** (CC0), planned for 0.0.12. It plays every format version with the engine of its time. Checked: v6 files are the same as rendered by `v2/synth.asm`, v5 ones have the same spectrum as `genthree/_viruz2a.asm` (both are in [farbrausch/fr_public](https://github.com/farbrausch/fr_public)). Speed is close to the current one: 3.1 s against 2.3 s for 184 s of sound. `swell.v2m` is v5, the exact engine build for it is unknown.
-- **GT2** (Graoumf Tracker 2): openmpt can play it, zxtune doesn't detect it.
 
 ## Known issues
 

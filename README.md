@@ -53,6 +53,7 @@ Adds decoding support for various audio formats.
     - SQ Digital Tracker (SQD)
 
     PC
+    - Astroidea XMF (XMF)
     - Asylum Music Format v1.0 (AMF)
     - Chuck Biscuits / Black Artist (CBA)
     - Composer 667 (667)
@@ -62,7 +63,8 @@ Adds decoding support for various audio formats.
     - Digital Sound Interface Kit RIFF (DSM)
     - Digitrakker (MDL)
     - Disorder Tracker 2 (PLM)
-    - DSMI Advanced Module Format (AMF)
+    - DSMI Advanced Module Format (AMF/DMF)
+    - Dynamic Studio Professional (DSM)
     - EasyTrax (ETX)
     - Epic MegaGames MASI (PSM)
     - Extreme's Tracker (AMS)
@@ -118,6 +120,7 @@ Adds decoding support for various audio formats.
     Atari
     - Digital Tracker (DTM)
     - Graoumf Tracker (GTK)
+    - Graoumf Tracker 2 (GT2)
     - TCB Tracker (TCB)
 
     Acorn
@@ -253,6 +256,9 @@ XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which
 - [*] Fixed disabling of formats with several tracks in a file (SID, NSF, SAP, HES, GBS, KSS etc.) in Preferences
 - [*] Fixed sound of MED4 modules: silence instead of some samples, wrong notes for instruments above 15, samples longer than 64 KB, multi-octave samples
 - [+] Synthesized instruments in Startrekker AM modules, companion file should be in the same folder (e.g. `name.mod.nt` for `name.mod`)
+- [+] Supported Graoumf Tracker 2 (GT2), Astroidea XMF, Dynamic Studio Professional (DSM) and compact DSMI (DMF) formats, ADSC extension of AudioSculpture modules
+- [*] Fixed silence in GBS files which use both vertical blank and timer interrupts (e.g. Little Nicky, Noobow, Yu-Gi-Oh! Dark Duel Stories)
+- [*] Fixed silence in some GSF sets (Mario & Luigi: Superstar Saga, Payback)
 - [*] Fixed missing instruments in EMOD modules
 - [*] Fixed opening of NSF files for Famicom Disk System and TFM Music Maker 0.5 files saved in 2009-2010
 - [*] Fixed seeking in MED, LIQ, EMOD, FNK, DTT, STX and STIM modules (got to the beginning of the pattern, up to a minute earlier)

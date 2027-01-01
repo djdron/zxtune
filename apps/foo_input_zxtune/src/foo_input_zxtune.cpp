@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <error.h>
 #include <zxtune_plugin/zxtune_player.h>
 #include <zxtune_plugin/zxtune_file_types.h>
+#include <zxtune_plugin/zxtune_tags.h>
 
 //library includes
 #include <binary/container_factories.h>
@@ -382,23 +383,26 @@ void input_zxtune::get_info(t_uint32 p_subsong, file_info & p_info,abort_callbac
 	p_info.info_set_int("channels", raw_channels);
 	p_info.info_set_int("bitspersample", raw_bits_per_sample);
 	p_info.info_set("encoding", "synthesized");
-	String type;
-	if(Parameters::FindValue(*props, Module::ATTR_TYPE, type))
-		p_info.info_set("codec", type.c_str());
-	String author;
-	if(Parameters::FindValue(*props, Module::ATTR_AUTHOR, author) && !author.empty())
-		p_info.meta_set("ARTIST", author.c_str());
-	String title;
-	if(Parameters::FindValue(*props, Module::ATTR_TITLE, title) && !title.empty())
-		p_info.meta_set("TITLE", title.c_str());
-	else if(subname.length())
-		p_info.meta_set("TITLE", subname.c_str());
-	String comment;
-	if(Parameters::FindValue(*props, Module::ATTR_COMMENT, comment) && !comment.empty())
-		p_info.meta_set("COMMENT", comment.c_str());
-	String program;
-	if(Parameters::FindValue(*props, Module::ATTR_PROGRAM, program) && !program.empty())
-		p_info.meta_set("PERFORMER", program.c_str());
+	const auto tags = ZXTune::ReadTags(*props);
+	const auto set_info = [&p_info](const char* name, const std::string& value)
+	{
+		if(!value.empty())
+			p_info.info_set(name, value.c_str());
+	};
+	const auto set_meta = [&p_info](const char* name, const std::string& value)
+	{
+		if(!value.empty())
+			p_info.meta_set(name, value.c_str());
+	};
+	set_info("codec", tags.type);
+	set_info("tool", tags.tool);
+	set_info("platform", tags.platform);
+	//@note: PERFORMER should not be used for anything but people, %artist% takes it if there is no ARTIST
+	set_meta("ARTIST", tags.author);
+	set_meta("TITLE", !tags.title.empty() ? tags.title : subname);
+	set_meta("ALBUM", tags.album);
+	set_meta("DATE", tags.date);
+	set_meta("COMMENT", tags.CommentOrSamples());
 	if(input_modules.size() > 1)
 	{
 		p_info.meta_set("TRACKNUMBER", pfc::format_uint(p_subsong));

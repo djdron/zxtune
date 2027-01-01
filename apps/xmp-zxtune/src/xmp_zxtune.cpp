@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <zxtune_plugin/zxtune_player.h>
 #include <zxtune_plugin/zxtune_file_types.h>
+#include <zxtune_plugin/zxtune_tags.h>
 
 //library includes
 #include <binary/container_factories.h>
@@ -85,13 +86,6 @@ enum
 	raw_bytes_per_sample = raw_bits_per_sample / 8,
 	raw_total_sample_width = raw_bytes_per_sample * raw_channels,
 };
-
-static std::string FindString(const Parameters::Accessor& props, StringView name)
-{
-	std::string value;
-	Parameters::FindValue(props, name, value);
-	return value;
-}
 
 static Binary::Container::Ptr ReadFile(XMPFILE file)
 {
@@ -198,13 +192,9 @@ public:
 				if(m.length > 0 && Parameters::FindValue(*props, Module::ATTR_SIZE, size))
 					m.bitrate = int(size*8/m.length);
 
-				m.codec = FindString(*props, Module::ATTR_TYPE);
-				m.author = FindString(*props, Module::ATTR_AUTHOR);
-				m.title = FindString(*props, Module::ATTR_TITLE);
-				if(m.title.empty())
-					m.title = m.subname;
-				m.comment = FindString(*props, Module::ATTR_COMMENT);
-				m.program = FindString(*props, Module::ATTR_PROGRAM);
+				m.tags = ZXTune::ReadTags(*props);
+				if(m.tags.title.empty())
+					m.tags.title = m.subname;
 				modules.push_back(m);
 			}
 			Log::ProgressCallback* GetProgress() const override { return NULL; }
@@ -269,11 +259,7 @@ public:
 		double length = 0.0;
 		int bitrate = 0;
 		std::string subname;
-		std::string codec;
-		std::string author;
-		std::string title;
-		std::string comment;
-		std::string program;
+		ZXTune::Tags tags;
 	};
 
 	const ModuleDesc& current_desc() const { return input_modules[current]; }
@@ -317,21 +303,30 @@ static const std::string AddTag(const std::string& name, const std::string& valu
 	res += '\0';
 	return res;
 }
-static std::string AddTags(const xmp_zxtune::ModuleDesc& m)
+static std::string AddTags(const xmp_zxtune::ModuleDesc& m, size_t track)
 {
 	std::string tags;
-	tags += AddTag("filetype",	m.codec);
-	tags += AddTag("title",		m.title);
-	tags += AddTag("artist",	m.author);
-	tags += AddTag("comment",	m.comment);
+	tags += AddTag("filetype",	m.tags.type);
+	tags += AddTag("title",		m.tags.title);
+	tags += AddTag("artist",	m.tags.author);
+	tags += AddTag("album",		m.tags.album);
+	tags += AddTag("date",		m.tags.date);
+	if(track)
+		tags += AddTag("track",	std::to_string(track));
+	tags += AddTag("comment",	m.tags.CommentOrSamples());
 	tags += '\0';
 	return tags;
+}
+// 1..count or 0 if there is only one track
+static size_t TrackNumber(const xmp_zxtune& zxtune, size_t index)
+{
+	return zxtune.input_modules.size() > 1 ? index + 1 : 0;
 }
 static std::string AddTags(const xmp_zxtune& zxtune)
 {
 	std::string tags;
-	for(const auto& m : zxtune.input_modules)
-		tags += AddTags(m);
+	for(size_t i = 0; i < zxtune.input_modules.size(); ++i)
+		tags += AddTags(zxtune.input_modules[i], TrackNumber(zxtune, i));
 	return tags;
 }
 static char* xmp_string(const std::string& str)
@@ -403,7 +398,7 @@ static DWORD WINAPI ZXTUNE_Open(const char* filename, XMPFILE file)
 // return NULL to delay the title update when there are no tags (use UpdateTitle to request update when ready)
 static char* WINAPI ZXTUNE_GetTags()
 {
-	return xmp_string(AddTags(zxtune->current_desc()));
+	return xmp_string(AddTags(zxtune->current_desc(), TrackNumber(*zxtune, zxtune->current)));
 }
 
 // set the sample format (in=user chosen format, out=file format if different)
@@ -431,7 +426,7 @@ static void WINAPI ZXTUNE_GetInfoText(char* format, char* length)
 	if(format)
 	{
 		// format details...
-		strcpy(format, Limit(zxtune->current_desc().title, 200).c_str());
+		strcpy(format, Limit(zxtune->current_desc().tags.title, 200).c_str());
 	}
 }
 
@@ -464,10 +459,13 @@ static void WINAPI ZXTUNE_GetGeneralInfo(char* buf)
 	if(!zxtune->single_subsong && zxtune->input_modules.size() > 1)
 		buf += sprintf(buf, "Subsongs\t%u\r", (unsigned)zxtune->input_modules.size());
 	buf = AddInfo(buf, "Subname", md.subname);
-	buf = AddInfo(buf, "Comment", md.comment);
-	buf = AddInfo(buf, "Program", md.program);
+	buf = AddInfo(buf, "Album", md.tags.album);
+	buf = AddInfo(buf, "Date", md.tags.date);
+	buf = AddInfo(buf, "Comment", md.tags.comment);
+	buf = AddInfo(buf, "Tracker", md.tags.tool);
+	buf = AddInfo(buf, "Platform", md.tags.platform);
 	buf += sprintf(buf, "Player\t%s, %s\r", about_short, "xmp-zxtune");
-	buf = AddInfo(buf, "Format", md.codec);
+	buf = AddInfo(buf, "Format", md.tags.type);
 	buf += sprintf(buf, "Bit rate\t%d bps\r", md.bitrate);
 	buf += sprintf(buf, "Sample rate\t%d hz\r", raw_sample_rate);
 	buf += sprintf(buf, "Channels\t%d\r", raw_channels);
@@ -480,13 +478,29 @@ static void WINAPI ZXTUNE_GetMessage(char* buf)
 {
 	const auto& modules = zxtune->input_modules;
 	if(zxtune->single_subsong || modules.size() <= 1)
+	{
+		// names of samples often contain a message from the author
+		const std::string samples = Limit(zxtune->current_desc().tags.samples, info_value_max_size);
+		if(!samples.empty())
+		{
+			std::string text = "Samples\t";
+			for(const char c : samples)
+			{
+				if(c == '\n')
+					text += "\r\t";
+				else
+					text += c == '\t' ? ' ' : c;
+			}
+			strcpy(buf, (text + "\r").c_str());
+		}
 		return;
+	}
 	std::string text = "Subsongs";
 	for(size_t i = 0; i < modules.size(); ++i)
 	{
 		std::string line = "\t";
 		line += i == zxtune->current ? '>' : ' ';
-		line += std::to_string(i + 1) + ". " + seconds_to_string(modules[i].length) + " " + Limit(modules[i].title, 200) + "\r";
+		line += std::to_string(i + 1) + ". " + seconds_to_string(modules[i].length) + " " + Limit(modules[i].tags.title, 200) + "\r";
 		if(text.length() + line.length() > info_max_size)
 			break;
 		text += line;

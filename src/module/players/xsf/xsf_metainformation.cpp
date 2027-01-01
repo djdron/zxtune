@@ -56,7 +56,6 @@ namespace Module::XSF
     else if (game)
     {
       props.SetTitle(*game);
-      game = nullptr;
     }
 
     const auto* copyright = Copyright.empty() ? nullptr : &Copyright;
@@ -80,11 +79,6 @@ namespace Module::XSF
     {
       props.SetComment(Comment);
     }
-    else if (game)
-    {
-      props.SetComment(*game);
-      game = nullptr;
-    }
     else if (copyright)
     {
       props.SetComment(*copyright);
@@ -99,7 +93,6 @@ namespace Module::XSF
     if (game)
     {
       props.SetProgram(*game);
-      game = nullptr;
     }
 
     props.SetDate(Year);

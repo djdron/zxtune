@@ -170,7 +170,7 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 - HES files don't store tracks count too, so all 256 are shown (32 before). All 421 HES files from Modland were checked (6 s of every track), the only silent one is `final lap twin.hes`: its player starts the track and stops it in the same frame, because the variable at `$25A9` is not set by the rip and is 0 in cleared memory (with `$7F` there it plays). It's a problem of the rip, not fixed. `cychorider.hes` has only one track.
 - Atari files were checked with the whole [ASMA](https://asma.atari.org/) collection of 2025-12-20: ASAP loads all 6323 SAP. Three of them (`Greenmon`, `Hello`, `Ray` by Artur Jurgawka) have an empty second track, it is empty in the files.
 - Banks with HES data are writable now (`Hes_Core::set_mmr`), because data of CD games is loaded to RAM. HuCard games have ROM there, but the file doesn't say which one it is. Some tracks of about 25 other files sound different because of that, almost all of them have high (wrong) numbers.
-- Not supported variants found on Modland: Startrekker AM modules (synthetic instruments are in separate `.nt` files, so tracks are silent), GYM packed with `EZPK`, `waltz.cop` with an unknown Sam Coupe player, MMD3 without samples.
+- Not supported variants found on Modland: GYM packed with `EZPK`, `waltz.cop` with an unknown Sam Coupe player, MMD3 without samples.
 - Not tested, no files found: DTT, J2B, STIM, STX.
 
 ## Test files

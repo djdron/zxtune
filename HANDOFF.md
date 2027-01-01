@@ -149,6 +149,8 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 
 - [ ] Finish checking both plugins in the real players and on Windows 7. They were tested mostly with test hosts. XMPlay: seeking to the very end of track (it hung once in Contra Advance minigsf, fixed in `dedf84f73`), seeking in SID and NSF, subsongs, info windows, who opens MOD/XM/IT/S3M. foobar2000: a playlist made with 0.0.10. Already checked in foobar2000: V2M, SAP, HES, minigsf (in a folder and in 7z), preferences, no noise between GSF tracks. A piece of the previous track in XMPlay with Bluetooth headphones is not a plugin problem: it happens with mp3 and flac too.
 - [ ] Merge `pr-review` (fixes made after the review of the upstream PRs: GSF DC offset, short SID skips, HES unmapped memory, SAP seeking) when the author answers, and add it to the changelog of 0.0.12.
+- [ ] `3rdparty/xmp` is an old libxmp, updating it would fix a lot in MED2-4 loaders. Loop, sample length and sanity fixes of `med4_load.c` were taken from the current one, but higher bits of the instrument number in MED4 and instrument numbers in EMOD are wrong there too: candidates for PRs to libxmp.
+- Merges to `cmake`: fast-forward (rebase the branch first if needed), no merge commits.
 - [ ] Crashes on damaged files (`xsf: fix crashes on broken files` and the next 4 commits) are fixed only here, not reported to upstream. Most of them are in `3rdparty`, don't lose them when a library is updated. Found by opening and playing of files with cut end and changed bytes under AddressSanitizer.
 - [ ] Delete the `arm64ec` branch if its history is not needed (5 commits which are not in `cmake`).
 

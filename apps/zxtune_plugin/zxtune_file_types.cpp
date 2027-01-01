@@ -81,6 +81,7 @@ const std::vector<std::string>& SupportedExts()
 			{
 				Add("MTN");
 				Add("PT36");
+				Add("ADSC");
 			}
 			else if(id == "MED")
 			{

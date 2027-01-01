@@ -251,6 +251,7 @@ XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which
   - opening of some Fast Tracker and SPC files
 - [*] Fixed opening of SSF files where all the data is stored in libraries (e.g. Nights Into Dreams)
 - [*] Fixed disabling of formats with several tracks in a file (SID, NSF, SAP, HES, GBS, KSS etc.) in Preferences
+- [*] Fixed seeking in MED, LIQ, EMOD, FNK, DTT, STX and STIM modules (got to the beginning of the pattern, up to a minute earlier)
 - [*] Fixed crashes and hangs on damaged files (GSF, 2SF, USF, PSF2, AHX, HVL, V2M, LIQ, MED, GYM, RMT)
 
 ## 0.0.11

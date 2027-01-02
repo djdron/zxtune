@@ -249,18 +249,18 @@ namespace Formats::Chiptune
       void ParsePattern(uint_t patIndex, Builder& builder) const
       {
         const RawPattern& src = GetPattern(patIndex);
-        const std::size_t patSize = Source.PatternsSize;
+        const std::size_t patSize = std::min<std::size_t>(Source.PatternsSize, MAX_PATTERN_SIZE);
         PatternBuilder& patBuilder = builder.StartPattern(patIndex);
         std::array<EnvState, 3> env;
         std::array<ChanState, 3> state;
-        for (uint_t idx = 0; idx < MAX_PATTERN_SIZE; ++idx)
+        // there can be some data after the end of pattern
+        for (uint_t idx = 0; idx < patSize; ++idx)
         {
           const RawPattern::Line& srcLine = src.Lines[idx];
           if (srcLine.IsEmpty())
           {
             continue;
           }
-          Require(idx < patSize);
           patBuilder.StartLine(idx);
           ParseLine(srcLine, builder, state, env);
         }
@@ -415,7 +415,7 @@ namespace Formats::Chiptune
         // additions
         "(?00-1f){32}"
         // loop, loop limit
-        "00-1f{2}"
+        "00-20{2}"
         "){15}"
         // positions
         "(01-20?){256}"

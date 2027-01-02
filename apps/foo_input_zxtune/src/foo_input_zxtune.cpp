@@ -33,6 +33,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #include <module/attributes.h>
 #include <sound/sound_parameters.h>
 
+#include <algorithm>
+
+#include "files_cache.h"
+
 namespace ZXTune
 {
 const std::vector<PlayerPlugin::Ptr>& PlayerPlugins();
@@ -187,15 +191,32 @@ void input_zxtune::open(service_ptr_t<file> p_filehint, const char * p_path,t_in
 	if(p_reason == input_open_info_read || m_file->is_remote())
 		ParseModules(p_abort);
 }	
+// pfc::scan_filename doesn't separate the archive from the file in it on Mac: unpack://7z|<length>|<archive>|<file>
+static size_t FileNamePos(const std::string& path)
+{
+	const size_t pos = pfc::scan_filename(path.c_str());
+	pfc::string8 archive, file;
+	if(archive_impl::g_is_unpack_path(path.c_str()) && archive_impl::g_parse_unpack_path(path.c_str(), archive, file))
+		return std::max<size_t>(pos, path.length() - file.length());
+	return pos;
+}
 class FoobarFilesSource : public Module::AdditionalFilesSource
 {
 public:
-	FoobarFilesSource(abort_callback& _abort, const std::string& _file_path) : m_abort(_abort), file_dir(_file_path.c_str())
+	FoobarFilesSource(abort_callback& _abort, const std::string& _file_path)
+		: m_abort(_abort)
+		, file_dir(_file_path.substr(0, FileNamePos(_file_path)).c_str()) //keep trailing separator
 	{
-		file_dir.truncate(file_dir.scan_filename()); //keep trailing separator
 	}
 	virtual Binary::Container::Ptr Get(StringView _name) const override
 	{
+		const std::string name(_name);
+		const auto cache = FilesCache::Current();
+		if(cache)
+		{
+			if(const auto cached = cache->Find(file_dir.c_str(), name))
+				return cached;
+		}
 		pfc::string8 file_path = file_dir;
 		file_path.add_string(_name.data(), _name.length());
 		service_ptr_t<file> file;
@@ -206,6 +227,8 @@ public:
 		auto input_file = Binary::CreateContainer(std::move(data));
 		if(!input_file)
 			throw exception_io_unsupported_format();
+		if(cache)
+			cache->Add(name, input_file);
 		return input_file;
 	}
 private:
@@ -244,7 +267,7 @@ static void ResolveFiles(const Module::Holder& holder, const std::string& file_p
 		if(filesystem::g_is_remote_safe(file_path.c_str()))
 			return;
 		const OptionalFilesSource source(p_abort, file_path);
-		Module::ResolveCompanionFile(source, file_path.substr(pfc::scan_filename(file_path.c_str())), *companion);
+		Module::ResolveCompanionFile(source, file_path.substr(FileNamePos(file_path)), *companion);
 	}
 }
 void input_zxtune::ParseModules(abort_callback& p_abort)

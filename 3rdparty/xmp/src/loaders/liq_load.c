@@ -134,6 +134,11 @@ static void xlat_fx(int c, struct xmp_event *e)
 {
     uint8 h = MSN (e->fxp), l = LSN (e->fxp);
 
+    if (e->fxt >= sizeof (fx)) {	/* broken file */
+	e->fxt = e->fxp = 0;
+	return;
+    }
+
     switch (e->fxt = fx[e->fxt]) {
     case FX_EXTENDED:			/* Extended effects */
 	switch (h) {
@@ -206,10 +211,13 @@ static void decode_event(uint8 x1, struct xmp_event *event, HIO_HANDLE *f)
     D_(D_INFO "  event: %02x %02x %02x %02x %02x",
 	event->note, event->ins, event->vol, event->fxt, event->fxp);
 
-    assert (event->note <= 107 || event->note == XMP_KEY_OFF);
-    assert (event->ins <= 100);
-    assert (event->vol <= 64);
-    assert (event->fxt <= 26);
+    /* broken file */
+    if (event->note > XMP_MAX_KEYS && event->note != XMP_KEY_OFF)
+	event->note = 0;
+    if (event->ins > 100)
+	event->ins = 0;
+    if (event->vol > 64)
+	event->vol = 64;
 }
 
 static int liq_load(struct module_data *m, HIO_HANDLE *f, const int start)
@@ -249,6 +257,9 @@ static int liq_load(struct module_data *m, HIO_HANDLE *f, const int start)
 	lh.len = 0;
 	hio_seek(f, -2, SEEK_CUR);
     }
+
+    if (lh.chn == 0 || lh.chn > XMP_MAX_CHANNELS || lh.len > 256)
+	return -1;
 
     mod->spd = lh.speed;
     mod->bpm = lh.bpm;
@@ -325,6 +336,9 @@ static int liq_load(struct module_data *m, HIO_HANDLE *f, const int start)
 
 	D_(D_INFO "rows: %d  size: %d\n", lp.rows, lp.size);
 
+	if (lp.rows == 0)
+	    return -1;
+
 	mod->xxp[i]->rows = lp.rows;
 	tracks_in_pattern_alloc(mod, i);
 
@@ -350,6 +364,9 @@ read_event:
 	    goto next_row;	
 	}
 
+	if (hio_eof(f))		/* broken file */
+	    return -1;
+
 	x1 = hio_read8(f);
 
 test_event:
@@ -360,7 +377,6 @@ test_event:
 	switch (x1) {
 	case 0xc0:			/* end of pattern */
 	    D_(D_WARN "- end of pattern");
-	    assert (hio_tell (f) - count == lp.size);
 	    goto next_pattern;
 	case 0xe1:			/* skip channels */
 	    x1 = hio_read8(f);
@@ -372,7 +388,7 @@ test_event:
 	    channel++;
 	    if (channel >= mod->chn) {
 		D_(D_CRIT "uh-oh! bad channel number!");
-		channel--;
+		channel = mod->chn - 1;
 	    }
 	    row = -1;
 	    goto next_row;
@@ -408,6 +424,8 @@ test_event:
 	    xlat_fx (channel, event); 
 	    while (x2) {
 	        row++;
+		if (row >= mod->xxp[i]->rows)	/* broken file */
+		    break;
 		memcpy(&EVENT(i, channel, row), event, sizeof (struct xmp_event));
 		x2--;
 	    }
@@ -424,6 +442,8 @@ test_event:
 	x1 = hio_read8(f);
 	if (x1 > 100) {
 	    row++;
+	    if (row >= mod->xxp[i]->rows)	/* broken file */
+		return -1;
 	    goto test_event;
 	}
 	if (x1 != 0xff)
@@ -440,16 +460,11 @@ test_event:
 	x1 = hio_read8(f);
 	event->fxp = x1;
 
-	assert(event->fxt <= 26);
-
 	xlat_fx(channel, event); 
 
 	D_(D_INFO "  event: %02x %02x %02x %02x %02x\n",
 	    event->note, event->ins, event->vol, event->fxt, event->fxp);
 
-	assert (event->note <= 119 || event->note == XMP_KEY_OFF);
-	assert (event->ins <= 100);
-	assert (event->vol <= 65);
 
 next_row:
 	row++;

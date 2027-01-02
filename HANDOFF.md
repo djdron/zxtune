@@ -169,7 +169,6 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 - `src/core/plugins/players/external/openmpt_base.cpp`: GT2, XMF, `DSm` and compact `DMF` are added here, not in `develop`.
 - [ ] Crashes on damaged files (`xsf: fix crashes on broken files` and the next 4 commits). Most of them are in `3rdparty`, don't lose them when a library is updated. Found by opening and playing of files with cut end and changed bytes under AddressSanitizer. Branches for upstream are ready, one commit each: `upstream-xsf-broken`, `upstream-v2m-broken`, `upstream-hvl-broken`, `upstream-liq-bounds`, `upstream-gym-broken`. Send the PRs when the author handles #2324-#2332.
 - [ ] Startrekker AM companion files (`.nt`, `.as`) are only here: they need changes in the upstream applications, ask the author first.
-- [ ] Delete the `arm64ec` branch if its history is not needed (5 commits which are not in `cmake`).
 
 ## Ideas
 

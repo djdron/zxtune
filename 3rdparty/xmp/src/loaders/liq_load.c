@@ -212,7 +212,7 @@ static void decode_event(uint8 x1, struct xmp_event *event, HIO_HANDLE *f)
 	event->note, event->ins, event->vol, event->fxt, event->fxp);
 
     /* broken file */
-    if (event->note > 107 && event->note != XMP_KEY_OFF)
+    if (event->note > XMP_MAX_KEYS && event->note != XMP_KEY_OFF)
 	event->note = 0;
     if (event->ins > 100)
 	event->ins = 0;

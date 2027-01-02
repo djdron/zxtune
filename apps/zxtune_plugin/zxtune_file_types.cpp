@@ -96,6 +96,22 @@ const std::vector<std::string>& SupportedExts()
 				Add("SMOD");
 			else if(id == "SFX")
 				Add("MMS");
+			else if(id == "TXT")
+				Add("VT2");
+			else if(id == "VGM")
+				Add("VGZ");
+			else if(id == "SID")
+				Add("RSID");
+			else if(id == "STP")
+				Add("STP2");
+			else if(id == "ST1")
+				Add("ST11");
+			else if(id == "STC")
+				Add("ST13");
+			else if(id == "DSYM")
+				Add("DSYN");
+			else if(id == "S3M")
+				Add("AS3M");
 			//files with shared data stored in *lib near them
 			else if(id == "PSF" || id == "PSF2" || id == "USF" || id == "GSF" || id == "2SF" || id == "NCSF" || id == "SSF" || id == "DSF")
 				Add("MINI" + id);

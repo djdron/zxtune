@@ -52,6 +52,11 @@ namespace Formats::Chiptune
       const auto NOTETABLE = "NoteTable"sv;
       const auto SPEED = "Speed"sv;
       const auto PLAYORDER = "PlayOrder"sv;
+      // since 2.5
+      const auto CHIPFREQ = "ChipFreq"sv;
+      const auto INTFREQ = "IntFreq"sv;
+      const auto INFO_START = "[Info]"sv;
+      const auto INFO_END = "[/Info]"sv;
     }  // namespace Headers
 
     /*
@@ -71,6 +76,8 @@ namespace Formats::Chiptune
        NoteTable=...
        Speed=...
        PlayOrder=<list of indices, delimited by comma. Single L prefix for loop position>
+       ChipFreq=<AY clock in Hz, since 2.5>
+       IntFreq=<frames frequency in mHz, since 2.5>
        <Field>=<Value>
        <empty string(s)>
 
@@ -90,6 +97,7 @@ namespace Formats::Chiptune
         toneMask ::= t<true> T<false>
         noiseMask ::= n<true> N<false>
         envMask ::= e<true> E<false>
+        since 2.5 dot is used instead of t, n and e
         toneOffset ::= ${sign}${hex3}
         keepToneOffset ::= ^<true> _<false>
 
@@ -118,6 +126,9 @@ namespace Formats::Chiptune
       code ::= ${hexdot1}
       param1 ::= ${hexdot1}
       param2 ::= ${hexdot2}
+
+      Since 2.5 there can be [Info] ... [/Info] section after the patterns.
+      The second module follows the first one in TurboSound files.
     */
 
     /*
@@ -492,6 +503,14 @@ namespace Formats::Chiptune
           {
             PlayOrder = LoopedList<uint_t>(entry.Value);
           }
+          else if (Strings::EqualNoCaseAscii(entry.Name, Headers::CHIPFREQ))
+          {
+            ChipFrequency = Strings::ConvertTo<uint_t>(entry.Value);
+          }
+          else if (Strings::EqualNoCaseAscii(entry.Name, Headers::INTFREQ))
+          {
+            FramesFrequency = Strings::ConvertTo<uint_t>(entry.Value);
+          }
           else
           {
             OtherFields.push_back(std::move(entry));
@@ -556,6 +575,8 @@ namespace Formats::Chiptune
       NoteTable Table = PROTRACKER;
       uint_t Tempo = 0;
       LoopedList<uint_t> PlayOrder;
+      uint_t ChipFrequency = 0;
+      uint_t FramesFrequency = 0;
       std::vector<Entry> OtherFields;
     };
 
@@ -625,8 +646,8 @@ namespace Formats::Chiptune
           }
           Lines.push_back(line);
         }
-        Require(loop != NO_LOOP);
-        Loop = loop;
+        Require(!Lines.empty());
+        Loop = loop != NO_LOOP ? loop : 0;
       }
 
       SampleObject(Sample sam, uint_t idx)
@@ -720,9 +741,15 @@ namespace Formats::Chiptune
         void ParseMasks(StringView str)
         {
           Require(str.size() == 3);
-          ToneMask = ToneFlag(str[0]).AsBool();
-          NoiseMask = NoiseFlag(str[1]).AsBool();
-          EnvMask = EnvelopeFlag(str[2]).AsBool();
+          ToneMask = ParseMask<ToneFlag>(str[0]);
+          NoiseMask = ParseMask<NoiseFlag>(str[1]);
+          EnvMask = ParseMask<EnvelopeFlag>(str[2]);
+        }
+
+        template<class Flag>
+        static bool ParseMask(char sym)
+        {
+          return sym == '.' || Flag(sym).AsBool();
         }
 
         String UnparseMasks() const
@@ -1160,6 +1187,7 @@ namespace Formats::Chiptune
         meta.SetAuthor(Strings::Sanitize(hdr.Author));
         Target.SetNoteTable(hdr.Table);
         Target.SetInitialTempo(hdr.Tempo);
+        Target.SetFrequencies(hdr.ChipFrequency, hdr.FramesFrequency);
         Positions pos;
         pos.Loop = hdr.PlayOrder.GetLoop();
         pos.Lines = hdr.PlayOrder;
@@ -1169,17 +1197,21 @@ namespace Formats::Chiptune
       std::size_t ParseBody()
       {
         Dbg("Parse body");
+        // only the first of the empty lines after the last section is a part of the module
+        std::size_t limit = 0;
         for (;;)
         {
           const std::size_t startLinePos = Source.GetPosition();
+          const auto result = limit != 0 ? limit : startLinePos;
           if (0 == Source.GetRestSize())
           {
-            return startLinePos;
+            return result;
           }
           const auto line = Source.ReadString();
           if (line.empty())
           {
-            return Source.GetPosition();
+            limit = limit != 0 ? limit : Source.GetPosition();
+            continue;
           }
           if (const SectionHeader ornHdr = OrnamentObject::ParseHeader(line))
           {
@@ -1194,11 +1226,34 @@ namespace Formats::Chiptune
             const PatternObject pat(patHdr, Source);
             pat.Parse(Target);
           }
-          else
+          else if (SectionHeader(Headers::MODULE, line))
           {
+            // next one from TurboSound
             return startLinePos;
           }
+          else if (!SkipInfo(line))
+          {
+            return result;
+          }
+          limit = 0;
         }
+      }
+
+    private:
+      bool SkipInfo(StringView line)
+      {
+        if (!Strings::EqualNoCaseAscii(line, Headers::INFO_START))
+        {
+          return false;
+        }
+        while (0 != Source.GetRestSize())
+        {
+          if (Strings::EqualNoCaseAscii(Source.ReadString(), Headers::INFO_END))
+          {
+            return true;
+          }
+        }
+        return false;
       }
 
     private:

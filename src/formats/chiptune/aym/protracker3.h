@@ -63,6 +63,8 @@ namespace Formats::Chiptune
       virtual void SetNoteTable(NoteTable table) = 0;
       virtual void SetMode(uint_t mode) = 0;
       virtual void SetInitialTempo(uint_t tempo) = 0;
+      // optional, chip clock in Hz and frames frequency in mHz
+      virtual void SetFrequencies(uint64_t /*clockrate*/, uint_t /*frames*/) {}
       // samples+ornaments
       virtual void SetSample(uint_t index, Sample sample) = 0;
       virtual void SetOrnament(uint_t index, Ornament ornament) = 0;

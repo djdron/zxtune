@@ -78,10 +78,11 @@ namespace ZXTune
       registrator.RegisterPlugin(std::move(plugin));
     }
     {
-      const uint_t CAPS = Capabilities::Module::Type::TRACK | Capabilities::Module::Device::AY38910;
+      const uint_t CAPS = Capabilities::Module::Type::TRACK | Capabilities::Module::Device::AY38910
+                          | Capabilities::Module::Device::TURBOSOUND;
 
       auto decoder = CreateVortexTracker2Decoder();
-      auto factory = Module::ProTracker3::CreateFactory(ProTracker3::VortexTracker2::Parse);
+      auto factory = Module::ProTracker3::CreateTextFactory();
       auto plugin = CreatePlayerPlugin("TXT"_id, CAPS, std::move(decoder), std::move(factory));
       registrator.RegisterPlugin(std::move(plugin));
     }

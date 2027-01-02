@@ -16,4 +16,6 @@
 namespace Module::ProTracker3
 {
   Factory::Ptr CreateFactory(Formats::Chiptune::ProTracker3::Parser parse);
+  // Vortex Tracker II, including TurboSound
+  Factory::Ptr CreateTextFactory();
 }  // namespace Module::ProTracker3

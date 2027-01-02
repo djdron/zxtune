@@ -10,6 +10,7 @@
 
 #include "module/players/aym/protracker3.h"
 
+#include "formats/chiptune/common/container.h"
 #include "module/players/aym/aym_base.h"
 #include "module/players/aym/aym_base_track.h"
 #include "module/players/aym/aym_properties_helper.h"
@@ -18,6 +19,7 @@
 #include "module/players/properties_meta.h"
 #include "module/players/simple_orderlist.h"
 
+#include "math/numeric.h"
 #include "parameters/tracking_helper.h"
 
 #include "pointers.h"
@@ -27,6 +29,10 @@ namespace Module::ProTracker3
   using ModuleData = Vortex::ModuleData;
 
   const auto TURBOSOUND_COMMENT = "TurboSound module"sv;
+
+  // in mHz
+  const uint_t MIN_FRAMES_FREQUENCY = 10000;
+  const uint_t MAX_FRAMES_FREQUENCY = 1000000;
 
   class DataBuilder : public Formats::Chiptune::ProTracker3::Builder
   {
@@ -61,6 +67,18 @@ namespace Module::ProTracker3
     void SetInitialTempo(uint_t tempo) override
     {
       Data->InitialTempo = tempo;
+    }
+
+    void SetFrequencies(uint64_t clockrate, uint_t frames) override
+    {
+      if (clockrate)
+      {
+        Properties.SetChipFrequency(clockrate);
+      }
+      if (Math::InRange<uint_t>(frames, MIN_FRAMES_FREQUENCY, MAX_FRAMES_FREQUENCY))
+      {
+        FrameDuration = Time::Microseconds(UINT64_C(1000000000) / frames);
+      }
     }
 
     void SetSample(uint_t index, Formats::Chiptune::ProTracker3::Sample sample) override
@@ -162,6 +180,11 @@ namespace Module::ProTracker3
       Patterns.GetChannel().AddCommand(Vortex::NOISEBASE, val);
     }
 
+    Time::Microseconds GetFrameDuration() const
+    {
+      return FrameDuration;
+    }
+
     ModuleData::RWPtr CaptureResult()
     {
       Data->Patterns = Patterns.CaptureResult();
@@ -173,19 +196,21 @@ namespace Module::ProTracker3
     MetaProperties Meta;
     PatternsBuilder Patterns;
     ModuleData::RWPtr Data;
+    Time::Microseconds FrameDuration = AYM::BASE_FRAME_DURATION;
   };
 
   class Chiptune : public AYM::Chiptune
   {
   public:
-    Chiptune(ModuleData::Ptr data, Parameters::Accessor::Ptr properties)
+    Chiptune(ModuleData::Ptr data, Time::Microseconds frameDuration, Parameters::Accessor::Ptr properties)
       : Data(std::move(data))
+      , FrameDuration(frameDuration)
       , Properties(std::move(properties))
     {}
 
     Time::Microseconds GetFrameDuration() const override
     {
-      return AYM::BASE_FRAME_DURATION;
+      return FrameDuration;
     }
 
     TrackModel::Ptr FindTrackModel() const override
@@ -212,6 +237,7 @@ namespace Module::ProTracker3
 
   private:
     const ModuleData::Ptr Data;
+    const Time::Microseconds FrameDuration;
     const Parameters::Accessor::Ptr Properties;
   };
 
@@ -349,7 +375,7 @@ namespace Module::ProTracker3
         }
         else
         {
-          auto chiptune = MakePtr<Chiptune>(std::move(modData), std::move(properties));
+          auto chiptune = MakePtr<Chiptune>(std::move(modData), dataBuilder.GetFrameDuration(), std::move(properties));
           return AYM::CreateHolder(std::move(chiptune));
         }
       }
@@ -363,5 +389,73 @@ namespace Module::ProTracker3
   Factory::Ptr CreateFactory(Formats::Chiptune::ProTracker3::Parser parse)
   {
     return MakePtr<Factory>(std::move(parse));
+  }
+
+  // TurboSound modules are stored as two texts one after another
+  class TextFactory : public Module::Factory
+  {
+  public:
+    Holder::Ptr CreateModule(const Parameters::Accessor& /*params*/, const Binary::Container& rawData,
+                             Parameters::Container::Ptr properties) const override
+    {
+      const auto first = ParseText(rawData);
+      if (!first.Data)
+      {
+        return {};
+      }
+      if (first.Size < rawData.Size())
+      {
+        const auto second = ParseText(*rawData.GetSubcontainer(first.Size, rawData.Size() - first.Size));
+        if (second.Data)
+        {
+          const auto fullSize = first.Size + second.Size;
+          const auto source =
+              Formats::Chiptune::CreateCalculatingCrcContainer(rawData.GetSubcontainer(0, fullSize), 0, fullSize);
+          AYM::PropertiesHelper props(*properties);
+          props.SetSource(*source);
+          props.SetChipsCount(Devices::TurboSound::CHIPS);
+          props.SetComment(TURBOSOUND_COMMENT);
+          return TurboSound::CreateHolder(TurboSound::CreateChiptune(
+              std::move(properties), first.CreateChiptune(first.Properties), second.CreateChiptune(second.Properties)));
+        }
+      }
+      first.Properties->Process(*properties);
+      return AYM::CreateHolder(first.CreateChiptune(std::move(properties)));
+    }
+
+  private:
+    struct ParsedText
+    {
+      Parameters::Container::Ptr Properties;
+      std::size_t Size = 0;
+      Time::Microseconds FrameDuration;
+      ModuleData::Ptr Data;
+
+      AYM::Chiptune::Ptr CreateChiptune(Parameters::Accessor::Ptr properties) const
+      {
+        return MakePtr<Chiptune>(Data, FrameDuration, std::move(properties));
+      }
+    };
+
+    static ParsedText ParseText(const Binary::Container& data)
+    {
+      ParsedText result;
+      result.Properties = Parameters::Container::Create();
+      AYM::PropertiesHelper props(*result.Properties);
+      DataBuilder dataBuilder(props);
+      if (const auto container = Formats::Chiptune::ProTracker3::VortexTracker2::Parse(data, dataBuilder))
+      {
+        props.SetSource(*container);
+        result.Size = container->Size();
+        result.FrameDuration = dataBuilder.GetFrameDuration();
+        result.Data = dataBuilder.CaptureResult();
+      }
+      return result;
+    }
+  };
+
+  Factory::Ptr CreateTextFactory()
+  {
+    return MakePtr<TextFactory>();
   }
 }  // namespace Module::ProTracker3

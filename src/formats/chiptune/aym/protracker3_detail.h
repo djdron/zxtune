@@ -65,6 +65,11 @@ namespace Formats::Chiptune::ProTracker3
       return Delegate.SetInitialTempo(tempo);
     }
 
+    void SetFrequencies(uint64_t clockrate, uint_t frames) override
+    {
+      return Delegate.SetFrequencies(clockrate, frames);
+    }
+
     void SetSample(uint_t index, Sample sample) override
     {
       AvailableSamples.Insert(index);

@@ -24,6 +24,7 @@
 #include "make_ptr.h"
 #include "string_view.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 
@@ -207,7 +208,8 @@ namespace Formats::Chiptune
         if (const auto* const hdr = data.As<RawHeader>())
         {
           const std::size_t hdrLen = hdr->GetDataOffset();
-          if (hdrLen + hdr->PackedSize + FOOTER_SIZE > data.Size())
+          // footer may be absent
+          if (hdrLen + hdr->PackedSize > data.Size())
           {
             return false;
           }
@@ -390,7 +392,8 @@ namespace Formats::Chiptune
       {
         if (Parse(*unpacked, target))
         {
-          auto subData = rawData.GetSubcontainer(0, packedOffset + packedSize + Compressed::FOOTER_SIZE);
+          const auto fullSize = std::min(packedOffset + packedSize + Compressed::FOOTER_SIZE, data.Size());
+          auto subData = rawData.GetSubcontainer(0, fullSize);
           return CreateCalculatingCrcContainer(std::move(subData), packedOffset, packedSize);
         }
       }

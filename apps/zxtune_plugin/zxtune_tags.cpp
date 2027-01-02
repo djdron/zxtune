@@ -21,6 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace ZXTune
 {
@@ -57,7 +58,13 @@ static std::string NormalizeDate(const std::string& date)
 	if(mask.compare(0, 11, "0000-00-00T") == 0)
 		return date.substr(0, 10);
 	if(mask == "00/00/0000")
-		return date.substr(6) + "-" + date.substr(3, 2) + "-" + date.substr(0, 2);
+	{
+		std::string day = date.substr(0, 2);
+		std::string month = date.substr(3, 2);
+		if(month > "12") // month is the first one
+			std::swap(day, month);
+		return date.substr(6) + "-" + month + "-" + day;
+	}
 	if(mask == "00/0000")
 		return date.substr(3) + "-" + date.substr(0, 2);
 	return date;

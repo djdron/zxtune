@@ -188,6 +188,9 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 
 - Last check on 2026-12-28: 1070 random files of 129 groups from Modland, no crashes and hangs.
 - 2026-12-29: random seeking, including the end of track, on 900 files, and on `samples` with address and undefined behavior sanitizers. No crashes and hangs, no memory errors except harmless out of range reads in `fmopn.c` and `Z80_Cpu_run.h` (indexes stay inside of the same structure). The test was not committed.
+- 2027-01-02: all the STC (3674), ASC, STP, SQT, PSC, PT1, PSM, FTC, GTR, ST1, ST3 and VT2 files of Modland, 234 VGZ for all the systems and 1700 random files of other formats. Not opened on purpose: `part 6.stc`, `film editor demo.sap`, `debilizator 1 pytadlo o in.sap` are damaged, `thx 2pg.asc` has shortened tables, 5 `st11` files have garbage in unused samples and positions. Not supported: FLS, FXM, YM with digital drums (`MIX1` and `YM5` / `YM6` with samples), COP with compiled player (`01 ?? 00 3e ff 32 01 80`, 9 files), MoonSound VGM need the YRW801 ROM.
+- Extensions of the files played by a plugin should be registered in `zxtune_file_types.cpp` if they differ from its ID. To find the lost ones, play 2-3 files of every extension from the Modland index and look for `ours=0` in the output of `foo_host`.
+- Text format of Vortex Tracker 2.5+ is described by its [sources](https://github.com/Volutar/vortextracker), `LoadModuleFromText` and `VTM2TextFile` in `trfuncs.pas`.
 - [Modland](https://ftp.modland.com/pub/modules/), index of all the files is in [allmods.zip](https://ftp.modland.com/allmods.zip).
 - Console rips: `psf`, `psf2`, `usf`, `gsf`, `2sf`, `ssf`, `dsf`, `s98` subdomains of joshw.info.
 - V2M reference is the original `v2/synth.asm` from [farbrausch/fr_public](https://github.com/farbrausch/fr_public). It can be assembled with nasm as 32-bit code and linked instead of `synth_core.cpp`.

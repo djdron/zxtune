@@ -40,7 +40,7 @@ Adds decoding support for various audio formats.
     - Sound Tracker v3.x uncompiled (ST3)
     - SQ-Tracker (SQT)
     - TurboSound Container (TS)
-    - Vortex Tracker II (TXT)
+    - Vortex Tracker II (TXT/VT2)
 
   - ### DIGITAL FORMATS
     ZX Spectrum
@@ -265,6 +265,9 @@ XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which
 - [*] Fixed silence in some GSF sets (Mario & Luigi: Superstar Saga, Payback)
 - [*] Fixed missing instruments in EMOD modules
 - [*] Fixed opening of NSF files for Famicom Disk System and TFM Music Maker 0.5 files saved in 2009-2010
+- [+] Supported text modules of Vortex Tracker 2.5 and newer (VT2), including TurboSound ones and modules for other frequencies of the chip
+- [*] Fixed opening of .vgz files, the extension was lost in 2020. Also added .rsid, .stp2, .st11, .st13, .dsyn and .as3m
+- [*] Fixed opening of Sound Tracker modules (STC) with "SOUND TRACKER COMPILATION OF" and "KSA SOFTWARE COMPILATION OF" text inside, title and author are taken from it. Also fixed some uncompiled modules (ST1) and packed YM files
 - [*] Fixed seeking in MED, LIQ, EMOD, FNK, DTT, STX and STIM modules (got to the beginning of the pattern, up to a minute earlier)
 - [*] Fixed crashes and hangs on damaged files (GSF, 2SF, USF, PSF2, AHX, HVL, V2M, LIQ, MED, GYM, RMT)
 

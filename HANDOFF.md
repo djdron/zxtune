@@ -132,6 +132,15 @@ find samples -type f ! -name '*.mak' | sort | tr '\n' '\0' | xargs -0 build/foo_
 | [vitamin-caig/zxtune#2322](https://github.com/vitamin-caig/zxtune/pull/2322) | SSF files with empty program section. Branch `upstream-ssf`, keep it until the PR is closed |
 | [vitamin-caig/zxtune#2318](https://github.com/vitamin-caig/zxtune/pull/2318) | Hang after seeking to the end of streamed tracks, wrong position after seeking in SID and in GME based formats. Branch `upstream-seek`, keep it until the PR is closed |
 | [vitamin-caig/zxtune#2319](https://github.com/vitamin-caig/zxtune/pull/2319) | Click at the start of GSF tracks, rest of the old sound after seeking back, use after free while opening VGM and S98. Branch `upstream-sound`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2324](https://github.com/vitamin-caig/zxtune/pull/2324) | Silent GSF rips which hang if EEPROM works. Branch `upstream-gsf-eeprom`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2325](https://github.com/vitamin-caig/zxtune/pull/2325) | Silent GBS files with both vblank and timer interrupts. Branch `upstream-gbs-interrupts`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2326](https://github.com/vitamin-caig/zxtune/pull/2326) | GT2, Astroidea XMF, Dynamic Studio and compact DSMI modules. Branch `upstream-openmpt-formats`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2327](https://github.com/vitamin-caig/zxtune/pull/2327) | NSF files of Famicom Disk System with load address below 0x8000. Branch `upstream-nsf-fds`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2328](https://github.com/vitamin-caig/zxtune/pull/2328) | Files of old TFM Music Maker saved in 2009-2010. Branch `upstream-tfe`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2329](https://github.com/vitamin-caig/zxtune/pull/2329) | MED4 and EMOD loaders of libxmp. Branch `upstream-med4-emod`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2330](https://github.com/vitamin-caig/zxtune/pull/2330) | Exact seeking in modules played by libxmp. Branch `upstream-xmp-seek`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2331](https://github.com/vitamin-caig/zxtune/pull/2331) | OpenMPT modules up to 4 hours. Branch `upstream-openmpt-duration`, keep it until the PR is closed |
+| [vitamin-caig/zxtune#2332](https://github.com/vitamin-caig/zxtune/pull/2332) | VTX files with player frequency up to 200 Hz. Branch `upstream-vtx-200hz`, keep it until the PR is closed |
 | [libgme#182](https://github.com/libgme/game-music-emu/issues/182), [libgme#183](https://github.com/libgme/game-music-emu/issues/183) | Issues about the same HES problems in upstream GME, where ADPCM is not connected to the output at all. Don't send patches there: `AGENTS.md` of libgme forbids AI-generated code |
 | [pfusik/asap#6](https://github.com/pfusik/asap/pull/6) | **Rejected**: the author thinks that broken files should be fixed instead of the player. Opening of SAP files calling SETVBV and with CR line ends. In `cmake` it is patched directly in the generated `3rdparty/asap/asap.c`, don't lose it when ASAP is updated from upstream |
 | [farbrausch/fr_public#110](https://github.com/farbrausch/fr_public/pull/110) | V2M FM oscillators |
@@ -158,7 +167,8 @@ Found in `develop` while testing, not reported: `AYMD39.ay` and `SongInLines5.ay
 - GSF: EEPROM of the emulated console always reads as 0 (`GBASavedataReadEEPROM`), rips rely on it. Our patch of `3rdparty/mgba`, keep it when the library is updated.
 - GBS: bit 6 of the timer mode (`(mode & 0x78) == 0x40`) means interrupt handlers at load address + 0x40 (vertical blank) and + 0x48 (timer). Our patch of `3rdparty/gme` (`Gbs_Core`), libgme does not accept code written by AI.
 - `src/core/plugins/players/external/openmpt_base.cpp`: GT2, XMF, `DSm` and compact `DMF` are added here, not in `develop`.
-- [ ] Crashes on damaged files (`xsf: fix crashes on broken files` and the next 4 commits) are fixed only here, not reported to upstream. Most of them are in `3rdparty`, don't lose them when a library is updated. Found by opening and playing of files with cut end and changed bytes under AddressSanitizer.
+- [ ] Crashes on damaged files (`xsf: fix crashes on broken files` and the next 4 commits). Most of them are in `3rdparty`, don't lose them when a library is updated. Found by opening and playing of files with cut end and changed bytes under AddressSanitizer. Branches for upstream are ready, one commit each: `upstream-xsf-broken`, `upstream-v2m-broken`, `upstream-hvl-broken`, `upstream-liq-bounds`, `upstream-gym-broken`. Send the PRs when the author handles #2324-#2332.
+- [ ] Startrekker AM companion files (`.nt`, `.as`) are only here: they need changes in the upstream applications, ask the author first.
 - [ ] Delete the `arm64ec` branch if its history is not needed (5 commits which are not in `cmake`).
 
 ## Ideas

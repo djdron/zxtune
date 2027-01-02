@@ -131,11 +131,37 @@ namespace Formats::Chiptune
       uint8_t LoopSize;
     };
 
+    // Optional, located right before the patterns:
+    // SOUND TRACKER COMPILATION OF FUTURE     BY (C) S K I V
+    // KSA SOFTWARE COMPILATION OF TALISMAN BY ASHNAR/BEERMANS
+    struct RawId
+    {
+      std::array<char, 28> Id;
+      std::array<char, 27> Text;
+
+      bool Check() const
+      {
+        const auto id = MakeStringView(Id);
+        return id.starts_with("SOUND TRACKER COMPILATION OF"sv) || id.starts_with("KSA SOFTWARE COMPILATION OF "sv);
+      }
+    };
+
     static_assert(sizeof(RawHeader) * alignof(RawHeader) == 27, "Invalid layout");
     static_assert(sizeof(RawPositions) * alignof(RawPositions) == 3, "Invalid layout");
     static_assert(sizeof(RawPattern) * alignof(RawPattern) == 7, "Invalid layout");
     static_assert(sizeof(RawOrnament) * alignof(RawOrnament) == 33, "Invalid layout");
     static_assert(sizeof(RawSample) * alignof(RawSample) == 99, "Invalid layout");
+    static_assert(sizeof(RawId) * alignof(RawId) == 55, "Invalid layout");
+
+    const RawId* FindId(Binary::View data, std::size_t patternsOffset)
+    {
+      if (patternsOffset < sizeof(RawHeader) + sizeof(RawId))
+      {
+        return nullptr;
+      }
+      const auto* const id = data.SubView(patternsOffset - sizeof(RawId)).As<RawId>();
+      return id && id->Check() ? id : nullptr;
+    }
 
     bool IsProgramName(StringView name)
     {
@@ -158,6 +184,14 @@ namespace Formats::Chiptune
         , FixedRanges(RangeChecker::CreateSimple(Data.Size()))
       {
         AddRange(0, sizeof(Source));
+        for (RangeIterator<const RawPositions::PosEntry*> iter = GetPositions(); iter; ++iter)
+        {
+          if (0 == iter->PatternNum)
+          {
+            // KSA Software Compiler
+            FirstPattern = 0;
+          }
+        }
       }
 
       void ParseCommonProperties(Builder& builder) const
@@ -174,6 +208,17 @@ namespace Formats::Chiptune
           meta.SetTitle(Strings::OptimizeAscii(id));
           meta.SetProgram(PROGRAM);
         }
+        if (const auto* const compilation = FindId(Data, Source.PatternsOffset))
+        {
+          const auto BY = " BY "sv;
+          const auto text = MakeStringView(compilation->Text);
+          const auto pos = text.find(BY);
+          meta.SetTitle(Strings::OptimizeAscii(text.substr(0, pos)));
+          if (pos != text.npos)
+          {
+            meta.SetAuthor(Strings::OptimizeAscii(text.substr(pos + BY.size())));
+          }
+        }
       }
 
       void ParsePositions(Builder& builder) const
@@ -182,9 +227,9 @@ namespace Formats::Chiptune
         for (RangeIterator<const RawPositions::PosEntry*> iter = GetPositions(); iter; ++iter)
         {
           const RawPositions::PosEntry& src = *iter;
-          Require(Math::InRange<uint_t>(src.PatternNum, 1, MAX_PATTERNS_COUNT));
+          Require(IsValidPattern(src.PatternNum));
           PositionEntry dst;
-          dst.PatternIndex = src.PatternNum - 1;
+          dst.PatternIndex = src.PatternNum - FirstPattern;
           dst.Transposition = src.Transposition;
           positions.Lines.push_back(dst);
         }
@@ -198,11 +243,11 @@ namespace Formats::Chiptune
         for (uint_t patEntryIdx = 0; patEntryIdx < MAX_PATTERNS_COUNT; ++patEntryIdx)
         {
           const RawPattern& src = GetPattern(patEntryIdx);
-          if (!Math::InRange<uint_t>(src.Number, 1, MAX_PATTERNS_COUNT))
+          if (!IsValidPattern(src.Number))
           {
             break;
           }
-          const uint_t patIndex = src.Number - 1;
+          const uint_t patIndex = src.Number - FirstPattern;
           if (!pats.Contain(patIndex) || donePats.Contain(patIndex))
           {
             continue;
@@ -303,6 +348,11 @@ namespace Formats::Chiptune
       }
 
     private:
+      bool IsValidPattern(uint_t number) const
+      {
+        return number >= FirstPattern && number - FirstPattern < MAX_PATTERNS_COUNT;
+      }
+
       RangeIterator<const RawPositions::PosEntry*> GetPositions() const
       {
         const std::size_t offset = Source.PositionsOffset;
@@ -408,7 +458,7 @@ namespace Formats::Chiptune
 
       void ParsePattern(const RawPattern& src, Builder& builder) const
       {
-        PatternBuilder& patBuilder = builder.StartPattern(src.Number - 1);
+        PatternBuilder& patBuilder = builder.StartPattern(src.Number - FirstPattern);
         const DataCursors rangesStarts(src);
 
         ParserState state(rangesStarts);
@@ -566,6 +616,7 @@ namespace Formats::Chiptune
       const RawHeader& Source;
       const RangeChecker::Ptr TotalRanges;
       const RangeChecker::Ptr FixedRanges;
+      uint_t FirstPattern = 1;
     };
 
     enum AreaTypes
@@ -626,10 +677,18 @@ namespace Formats::Chiptune
         return IsOverlapFirstOrnament(SAMPLES, requiredSize);
       }
 
-      bool CheckOrnaments() const
+      bool CheckOrnaments(Binary::View data) const
       {
         const std::size_t size = GetAreaSize(ORNAMENTS);
-        return 0 != size && Undefined != size && 0 == size % sizeof(RawOrnament);
+        if (0 == size || Undefined == size)
+        {
+          return false;
+        }
+        const auto rest = size % sizeof(RawOrnament);
+        return 0 == rest
+               || (size > sizeof(RawId) && rest == sizeof(RawId) % sizeof(RawOrnament)
+                   && GetAreaAddress(ORNAMENTS) < GetAreaAddress(PATTERNS)
+                   && nullptr != FindId(data, GetAreaAddress(PATTERNS)));
       }
 
     private:
@@ -662,7 +721,7 @@ namespace Formats::Chiptune
       {
         return false;
       }
-      if (!areas.CheckOrnaments())
+      if (!areas.CheckOrnaments(data))
       {
         return false;
       }

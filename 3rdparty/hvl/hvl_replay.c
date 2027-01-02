@@ -117,9 +117,21 @@ void hvl_InitReplayer( void )
   hvl_GenTables();
 }
 
+/* Copy not necessarily terminated string, returns position after it */
+static const TEXT *hvl_copy_name( TEXT *dst, const TEXT *src, const TEXT *end )
+{
+  uint32 len = 0;
+
+  while( ( src + len < end ) && src[len] ) len++;
+  memset( dst, 0, 128 );
+  memcpy( dst, src, len < 128 ? len : 128 );
+  return src + len + 1;
+}
+
 struct hvl_tune *hvl_load_ahx( const uint8 *buf, uint32 buflen, uint32 defstereo, uint32 freq )
 {
   const uint8  *bptr;
+  const uint8  *bend = buf + buflen;
   const TEXT   *nptr;
   uint32  i, j, k, l, posn, insn, ssn, hs, trkn, trkl;
   struct hvl_tune *ht;
@@ -138,6 +150,12 @@ struct hvl_tune *hvl_load_ahx( const uint8 *buf, uint32 buflen, uint32 defstereo
   hs += sizeof( uint16 ) * ssn;
 
   // Calculate the size of all instrument PList buffers
+  if( ( posn == 0 ) || ( trkl > 64 ) || ( insn > 64 ) )
+  {
+    printf( "Invalid file.\n" );
+    return NULL;
+  }
+
   bptr = &buf[14];
   bptr += ssn*2;    // Skip past the subsong list
   bptr += posn*4*2; // Skip past the positions
@@ -147,11 +165,14 @@ struct hvl_tune *hvl_load_ahx( const uint8 *buf, uint32 buflen, uint32 defstereo
   // *NOW* we can finally calculate PList space
   for( i=1; i<=insn; i++ )
   {
+    if( bptr + 22 > bend ) return NULL;
     hs += bptr[21] * sizeof( struct hvl_plsentry );
     bptr += 22 + bptr[21]*4;
   }
 
-  ht = malloc( hs );
+  if( bptr > bend ) return NULL;
+
+  ht = calloc( 1, hs );
   if( !ht )
   {
     printf( "Out of memory!\n" );
@@ -199,8 +220,7 @@ struct hvl_tune *hvl_load_ahx( const uint8 *buf, uint32 buflen, uint32 defstereo
     return NULL;
   }
 
-  strncpy( ht->ht_Name, (TEXT *)&buf[(buf[4]<<8)|buf[5]], 128 );
-  nptr = (TEXT *)&buf[((buf[4]<<8)|buf[5])+strlen( ht->ht_Name )+1];
+  nptr = hvl_copy_name( ht->ht_Name, (const TEXT *)&buf[(buf[4]<<8)|buf[5]], (const TEXT *)bend );
 
   bptr = &buf[14];
   
@@ -243,6 +263,8 @@ struct hvl_tune *hvl_load_ahx( const uint8 *buf, uint32 buflen, uint32 defstereo
     for( j=0; j<ht->ht_TrackLength; j++ )
     {
       ht->ht_Tracks[i][j].stp_Note       = (bptr[0]>>2)&0x3f;
+      if( ht->ht_Tracks[i][j].stp_Note > 5*12 )
+        ht->ht_Tracks[i][j].stp_Note = 5*12;
       ht->ht_Tracks[i][j].stp_Instrument = ((bptr[0]&0x3)<<4) | (bptr[1]>>4);
       ht->ht_Tracks[i][j].stp_FX         = bptr[1]&0xf;
       ht->ht_Tracks[i][j].stp_FXParam    = bptr[2];
@@ -257,8 +279,7 @@ struct hvl_tune *hvl_load_ahx( const uint8 *buf, uint32 buflen, uint32 defstereo
   {
     if( nptr < (TEXT *)(buf+buflen) )
     {
-      strncpy( ht->ht_Instruments[i].ins_Name, nptr, 128 );
-      nptr += strlen( nptr )+1;
+      nptr = hvl_copy_name( ht->ht_Instruments[i].ins_Name, nptr, (const TEXT *)bend );
     } else {
       ht->ht_Instruments[i].ins_Name[0] = 0;
     }
@@ -266,6 +287,8 @@ struct hvl_tune *hvl_load_ahx( const uint8 *buf, uint32 buflen, uint32 defstereo
     ht->ht_Instruments[i].ins_Volume      = bptr[0];
     ht->ht_Instruments[i].ins_FilterSpeed = ((bptr[1]>>3)&0x1f)|((bptr[12]>>2)&0x20);
     ht->ht_Instruments[i].ins_WaveLength  = bptr[1]&0x07;
+    if( ht->ht_Instruments[i].ins_WaveLength > 5 )
+      ht->ht_Instruments[i].ins_WaveLength = 5;
 
     ht->ht_Instruments[i].ins_Envelope.aFrames = bptr[2];
     ht->ht_Instruments[i].ins_Envelope.aVolume = bptr[3];
@@ -303,6 +326,8 @@ struct hvl_tune *hvl_load_ahx( const uint8 *buf, uint32 buflen, uint32 defstereo
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_FX[1]      = k;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_FX[0]      = l;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Waveform   = ((bptr[0]<<1)&6) | (bptr[1]>>7);
+      if( ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Waveform > 4 )
+        ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Waveform = 0;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Fixed      = (bptr[1]>>6)&1;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Note       = bptr[1]&0x3f;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_FXParam[0] = bptr[2];
@@ -326,6 +351,7 @@ struct hvl_tune *hvl_load_ahx( const uint8 *buf, uint32 buflen, uint32 defstereo
 struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo, uint32 freq )
 {
   const uint8  *bptr;
+  const uint8  *bend = buf + buflen;
   const TEXT   *nptr;
   uint32  i, j, posn, insn, ssn, chnn, hs, trkl, trkn;
   struct hvl_tune *ht;
@@ -344,6 +370,12 @@ struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo
   hs += sizeof( uint16 ) * ssn;
 
   // Calculate the size of all instrument PList buffers
+  if( ( posn == 0 ) || ( trkl > 64 ) || ( insn > 64 ) || ( chnn > MAX_CHANNELS ) || ( buf[15] > 4 ) )
+  {
+    printf( "Invalid file.\n" );
+    return NULL;
+  }
+
   bptr = &buf[16];
   bptr += ssn*2;       // Skip past the subsong list
   bptr += posn*chnn*2; // Skip past the positions
@@ -355,6 +387,7 @@ struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo
   for( i=((buf[6]&0x80)==0x80)?1:0; i<=trkn; i++ )
     for( j=0; j<trkl; j++ )
     {
+      if( bptr >= bend ) return NULL;
       if( bptr[0] == 0x3f )
       {
         bptr++;
@@ -366,11 +399,14 @@ struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo
   // *NOW* we can finally calculate PList space
   for( i=1; i<=insn; i++ )
   {
+    if( bptr + 22 > bend ) return NULL;
     hs += bptr[21] * sizeof( struct hvl_plsentry );
     bptr += 22 + bptr[21]*5;
   }
   
-  ht = malloc( hs );    
+  if( bptr > bend ) return NULL;
+
+  ht = calloc( 1, hs );    
   if( !ht )
   {
     printf( "Out of memory!\n" );
@@ -419,8 +455,7 @@ struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo
     return NULL;
   }
 
-  strncpy( ht->ht_Name, (TEXT *)&buf[(buf[4]<<8)|buf[5]], 128 );
-  nptr = (TEXT *)&buf[((buf[4]<<8)|buf[5])+strlen( ht->ht_Name )+1];
+  nptr = hvl_copy_name( ht->ht_Name, (const TEXT *)&buf[(buf[4]<<8)|buf[5]], (const TEXT *)bend );
 
   bptr = &buf[16];
   
@@ -428,6 +463,8 @@ struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo
   for( i=0; i<ht->ht_SubsongNr; i++ )
   {
     ht->ht_Subsongs[i] = (bptr[0]<<8)|bptr[1];
+    if( ht->ht_Subsongs[i] >= ht->ht_PositionNr )
+      ht->ht_Subsongs[i] = 0;
     bptr += 2;
   }
   
@@ -473,6 +510,8 @@ struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo
       }
       
       ht->ht_Tracks[i][j].stp_Note       = bptr[0];
+      if( ht->ht_Tracks[i][j].stp_Note > 5*12 )
+        ht->ht_Tracks[i][j].stp_Note = 5*12;
       ht->ht_Tracks[i][j].stp_Instrument = bptr[1];
       ht->ht_Tracks[i][j].stp_FX         = bptr[2]>>4;
       ht->ht_Tracks[i][j].stp_FXParam    = bptr[3];
@@ -488,8 +527,7 @@ struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo
   {
     if( nptr < (TEXT *)(buf+buflen) )
     {
-      strncpy( ht->ht_Instruments[i].ins_Name, nptr, 128 );
-      nptr += strlen( nptr )+1;
+      nptr = hvl_copy_name( ht->ht_Instruments[i].ins_Name, nptr, (const TEXT *)bend );
     } else {
       ht->ht_Instruments[i].ins_Name[0] = 0;
     }
@@ -497,6 +535,8 @@ struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo
     ht->ht_Instruments[i].ins_Volume      = bptr[0];
     ht->ht_Instruments[i].ins_FilterSpeed = ((bptr[1]>>3)&0x1f)|((bptr[12]>>2)&0x20);
     ht->ht_Instruments[i].ins_WaveLength  = bptr[1]&0x07;
+    if( ht->ht_Instruments[i].ins_WaveLength > 5 )
+      ht->ht_Instruments[i].ins_WaveLength = 5;
 
     ht->ht_Instruments[i].ins_Envelope.aFrames = bptr[2];
     ht->ht_Instruments[i].ins_Envelope.aVolume = bptr[3];
@@ -528,6 +568,8 @@ struct hvl_tune *hvl_load_hvl( const uint8 *buf, uint32 buflen, uint32 defstereo
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_FX[0] = bptr[0]&0xf;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_FX[1] = (bptr[1]>>3)&0xf;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Waveform = bptr[1]&7;
+      if( ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Waveform > 4 )
+        ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Waveform = 0;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Fixed = (bptr[2]>>6)&1;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_Note  = bptr[2]&0x3f;
       ht->ht_Instruments[i].ins_PList.pls_Entries[j].ple_FXParam[0] = bptr[3];
@@ -1667,7 +1709,7 @@ void hvl_play_irq( struct hvl_tune *ht )
       ht->ht_PatternBreak = 0;
       ht->ht_PosNr        = ht->ht_PosJump;
       ht->ht_NoteNr       = ht->ht_PosJumpNote;
-      if( ht->ht_PosNr == ht->ht_PositionNr )
+      if( ht->ht_PosNr >= ht->ht_PositionNr )
       {
         ++ht->ht_SongEndReached;
         ht->ht_PosNr          = ht->ht_Restart;

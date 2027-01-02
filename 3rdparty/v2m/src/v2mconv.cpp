@@ -136,7 +136,7 @@ static _ssbase readfile(const unsigned char *inptr, const int inlen)
 int CheckV2MVersion(const unsigned char *inptr, const int inlen, _ssbase& base)
 {
     int i;
-    int patchesused[128];
+    int patchesused[256];
     base = readfile(inptr,inlen);
 
     if (!base.patchsize)
@@ -196,7 +196,7 @@ int CheckV2MVersion(const unsigned char *inptr, const int inlen, _ssbase& base)
     }
     printf2("patches used: %d\n", base.maxp);
 
-    if (!base.maxp)
+    if (!base.maxp || base.maxp > 128 || base.maxp*4 > base.patchsize)
         return -1;
 
     // offset table to ptaches
@@ -214,6 +214,8 @@ int CheckV2MVersion(const unsigned char *inptr, const int inlen, _ssbase& base)
             int p;
             for (p = 0; p < base.maxp - 1; p++)
             {
+                if (poffsets[p] > uint32_t(base.patchsize) || v2vsizes[i] - 3*255 > base.patchsize - int(poffsets[p]))
+                    break;
                 int d = (poffsets[p + 1] - poffsets[p]) - (v2vsizes[i] - 3*255);
                 if (d % 3) break;
                 d /= 3;
@@ -257,12 +259,32 @@ int CheckV2MVersion(const unsigned char *inptr, const int inlen, _ssbase& base)
     return nEnVal;
 }*/
 
+// broken files may refer to data outside of the patches
+static bool CheckPatches(const _ssbase &base, int count, int version)
+{
+    if (count <= 0 || count > 128 || count*4 > base.patchsize)
+        return false;
+    const uint32_t *poffsets = (const uint32_t *)base.patchmap;
+    const int size = v2vsizes[version] - 3*255; // parameters and number of modulations
+    for (int p = 0; p < count; p++)
+    {
+        if (poffsets[p] > uint32_t(base.patchsize) || size > base.patchsize - int(poffsets[p]))
+            return false;
+        const int mods = base.patchmap[poffsets[p] + size - 1];
+        if (3*mods > base.patchsize - int(poffsets[p]) - size)
+            return false;
+    }
+    return true;
+}
+
 void ConvertV2M(const unsigned char *inptr, const int inlen, unsigned char **outptr, int *outlen)
 {
     int i, p;
     // check version
     _ssbase base;
     int vdelta = CheckV2MVersion(inptr, inlen, base);
+    if (vdelta >= 0 && !CheckPatches(base, ((const uint32_t*)base.patchmap)[0]/4, v2version - vdelta))
+        vdelta = -1;
     if (!vdelta) // if same, simply clone
     {
         *outptr = new uint8_t[inlen + 4];
@@ -375,7 +397,7 @@ void ConvertV2M(const unsigned char *inptr, const int inlen, unsigned char **out
             newptr[0] = src[0];
             newptr[1] = src[1];
             newptr[2] = src[2];
-            for (int k = 0; k <= newptr[2]; k++)
+            for (int k = 0; k <= newptr[2] && k < v2nparms; k++)
                 if (v2parms[k].version > vdelta) newptr[2]++;
             newptr += 3;
             src += 3;

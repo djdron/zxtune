@@ -258,7 +258,7 @@ XMPlay plugin has the same options in Options / Decoders / ZXTune. Formats which
 - [+] Synthesized instruments in Startrekker AM modules, companion file should be in the same folder (e.g. `name.mod.nt` for `name.mod`)
 - [+] Supported Graoumf Tracker 2 (GT2), Astroidea XMF, Dynamic Studio Professional (DSM) and compact DSMI (DMF) formats, ADSC extension of AudioSculpture modules
 - [+] More information about tracks: name of the game in Album, date, names of samples in Comment (if the module has no comment), platform in Details
-- [*] Name of the tracker is shown in Details (Tool) instead of Performer: foobar2000 used it as the artist if the real one is unknown. Information about already added files is not updated automatically, rescan of the library skips them too: use Tagging / Reload info, or remove the folder from the library, restart foobar2000 and add it again
+- [*] Name of the tracker is shown in Details (Tool) instead of Performer: foobar2000 used it as the artist if the real one is unknown. Information about already added files is not updated automatically, neither by rescan of the library nor by adding the folder again: select the tracks and use Tagging / Reload info
 - [*] Fixed silence in GBS files which use both vertical blank and timer interrupts (e.g. Little Nicky, Noobow, Yu-Gi-Oh! Dark Duel Stories)
 - [*] Fixed silence in some GSF sets (Mario & Luigi: Superstar Saga, Payback)
 - [*] Fixed missing instruments in EMOD modules

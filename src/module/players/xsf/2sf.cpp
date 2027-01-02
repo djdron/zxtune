@@ -160,6 +160,9 @@ namespace Module::TwoSF
       }
     }
 
+    // emulator reads the whole cartridge header, but file without library may have less
+    static constexpr uint32_t MIN_ROM_SIZE = 512;
+
     void SetupRom(const std::list<Binary::Container::Ptr>& blocks)
     {
       ChunkBuilder builder;
@@ -171,7 +174,7 @@ namespace Module::TwoSF
       // possibly, emulation writes to ROM are, so copy it
       Rom = builder.CaptureResult();
       // required power of 2 size
-      const auto alignedRomSize = uint32_t(1) << Math::Log2(Rom.Data.size());
+      const auto alignedRomSize = std::max(uint32_t(1) << Math::Log2(Rom.Data.size()), MIN_ROM_SIZE);
       Rom.Data.resize(alignedRomSize);
       ::state_setrom(&State, Rom.Data.data(), alignedRomSize);
     }

@@ -205,6 +205,8 @@ namespace Module::PSF
         SoundFrequency = 48000;
         Spus.assign({SPU1, SPU2});
       }
+      // broken file may have neither program nor files
+      Require(!!Emu);
       ::psx_set_refresh(Emu.get(), data.GetRefreshRate());
     }
 

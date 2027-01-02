@@ -578,7 +578,7 @@ static u32 FASTCALL MMU_read32_io(NDS_state *state, u32 proc, u32 adr)
 
                               if(!core->dscard.adress) return 0;
 
-                              val = T1ReadLong(state->MMU->CART_ROM, core->dscard.adress);
+                              val = T1ReadLong(state->MMU->CART_ROM, core->dscard.adress & core->MemMask[0x80] & ~3);
 
 			core->dscard.adress += 4;	/* increment adress */
 			
